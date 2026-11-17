@@ -1,0 +1,347 @@
+import * as THREE from 'three';
+
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext('2d')!];
+}
+
+function seededRand(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function toTex(c: HTMLCanvasElement, srgb = true): THREE.CanvasTexture {
+  const t = new THREE.CanvasTexture(c);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/**
+ * Warm Monument Valley sandstone texture with strict linear albedo <= 0.62 (sRGB <= 204).
+ * Deep mortar joints and ashlar cross-cuts keep welded tiles 100% legible without bloom washout.
+ */
+export function limestoneTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  const [c, g] = makeCanvas(256, 256);
+  const [bc, bg] = makeCanvas(256, 256);
+  const r = seededRand(42);
+
+  g.fillStyle = '#b29978';
+  g.fillRect(0, 0, 256, 256);
+  bg.fillStyle = '#9a9a9a';
+  bg.fillRect(0, 0, 256, 256);
+
+  // Subtle ashlar stone quadrants
+  const tints = ['#b79f7e', '#ac9372', '#afa686', '#b59b79'];
+  for (let qy = 0; qy < 2; qy++) {
+    for (let qx = 0; qx < 2; qx++) {
+      g.fillStyle = tints[qy * 2 + qx];
+      g.fillRect(14 + qx * 114, 14 + qy * 114, 114, 114);
+    }
+  }
+
+  for (let i = 0; i < 1800; i++) {
+    const light = r() > 0.52;
+    const x = r() * 256;
+    const y = r() * 256;
+    const w = 1 + r() * 3;
+    const h = 1 + r() * 3;
+    // Peak sRGB 198 -> linear 0.56 <= 0.65
+    g.fillStyle = light ? `rgba(198,182,154,${r() * 0.22})` : `rgba(74,54,32,${r() * 0.22})`;
+    g.fillRect(x, y, w, h);
+    bg.fillStyle = light ? `rgba(210,210,210,${r() * 0.25})` : `rgba(80,80,80,${r() * 0.25})`;
+    bg.fillRect(x, y, w, h);
+  }
+
+  // Fine interior ashlar joint lines
+  g.strokeStyle = 'rgba(72,50,28,0.42)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(128, 16); g.lineTo(128, 240);
+  g.moveTo(16, 128); g.lineTo(240, 128);
+  g.stroke();
+
+  bg.strokeStyle = 'rgb(45,45,45)';
+  bg.lineWidth = 3;
+  bg.beginPath();
+  bg.moveTo(128, 16); bg.lineTo(128, 240);
+  bg.moveTo(16, 128); bg.lineTo(240, 128);
+  bg.stroke();
+
+  // Deep outer mortar border + crisp warm bevel
+  g.strokeStyle = 'rgba(64,44,24,0.84)';
+  g.lineWidth = 12;
+  g.strokeRect(6, 6, 244, 244);
+
+  g.strokeStyle = 'rgba(198,180,150,0.44)';
+  g.lineWidth = 3;
+  g.strokeRect(16, 16, 224, 224);
+
+  g.strokeStyle = 'rgba(92,66,38,0.34)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.arc(128, 128, 44, 0, Math.PI * 2);
+  g.stroke();
+
+  bg.strokeStyle = 'rgb(24,24,24)';
+  bg.lineWidth = 14;
+  bg.strokeRect(6, 6, 244, 244);
+  bg.strokeStyle = 'rgb(228,228,228)';
+  bg.lineWidth = 4;
+  bg.strokeRect(16, 16, 224, 224);
+
+  return { map: toTex(c, true), bump: toTex(bc, false) };
+}
+
+export function brassTexture(): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(256, 256);
+  const grad = g.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#c49238');
+  grad.addColorStop(0.5, '#9e6f1e');
+  grad.addColorStop(1, '#ba862e');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = 'rgba(204,182,136,0.22)';
+  g.lineWidth = 1.2;
+  for (let rad = 16; rad < 178; rad += 8) {
+    g.beginPath();
+    g.arc(128, 128, rad, 0, Math.PI * 2);
+    g.stroke();
+  }
+  return toTex(c);
+}
+
+export function cyanWaveTexture(): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(256, 256);
+  g.fillStyle = '#0e6f85';
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = 'rgba(130,242,255,0.78)';
+  g.lineWidth = 3.5;
+  for (let i = -256; i < 512; i += 32) {
+    g.beginPath();
+    g.moveTo(i, 0);
+    g.bezierCurveTo(i + 64, 96, i + 192, 160, i + 256, 256);
+    g.stroke();
+  }
+  g.strokeStyle = 'rgba(180,250,255,0.65)';
+  g.lineWidth = 4;
+  g.strokeRect(8, 8, 240, 240);
+  const tex = toTex(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+export function haloTexture(): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(64, 64);
+  const grad = g.createRadialGradient(32, 32, 1, 32, 32, 31);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.38, 'rgba(255,238,198,0.58)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return toTex(c, false);
+}
+
+export function nebulaCloudTexture(): THREE.CanvasTexture {
+  const [c, g] = makeCanvas(128, 128);
+  const grad = g.createRadialGradient(64, 64, 6, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(255,255,255,0.42)');
+  grad.addColorStop(0.45, 'rgba(220,210,245,0.18)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  return toTex(c, false);
+}
+
+export interface Palette {
+  stone: THREE.MeshStandardMaterial;
+  stoneArch: THREE.MeshStandardMaterial;
+  stoneTrim: THREE.MeshStandardMaterial;
+  brass: THREE.MeshStandardMaterial;
+  darkBronze: THREE.MeshStandardMaterial;
+  walnut: THREE.MeshStandardMaterial;
+  amberBridge: THREE.MeshPhysicalMaterial;
+  cyanRail: THREE.MeshPhysicalMaterial;
+  cyanTex: THREE.CanvasTexture;
+  latticeBar: THREE.MeshPhysicalMaterial;
+  prism: THREE.MeshPhysicalMaterial;
+  prismCore: THREE.MeshStandardMaterial;
+  ruby: THREE.MeshStandardMaterial;
+  laser: THREE.MeshBasicMaterial;
+  laserImpact: THREE.MeshStandardMaterial;
+  umbraFloor: THREE.MeshBasicMaterial;
+  kintsugiGold: THREE.MeshStandardMaterial;
+  weldChannel: THREE.MeshStandardMaterial;
+  ghostBridge: THREE.MeshBasicMaterial;
+  ghostFilament: THREE.LineBasicMaterial;
+  porcelain: THREE.MeshStandardMaterial;
+  twinSilver: THREE.MeshStandardMaterial;
+  courierCore: THREE.MeshStandardMaterial;
+  haloTex: THREE.CanvasTexture;
+  cloudTex: THREE.CanvasTexture;
+}
+
+export function createPalette(): Palette {
+  const { map: stoneTex, bump: stoneBump } = limestoneTextures();
+  const brassTex = brassTexture();
+  const cyanTex = cyanWaveTexture();
+
+  const polyOffset = {
+    depthTest: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  };
+
+  return {
+    stone: new THREE.MeshStandardMaterial({
+      map: stoneTex,
+      bumpMap: stoneBump,
+      bumpScale: 0.022,
+      roughness: 0.72,
+      metalness: 0.04,
+    }),
+    stoneArch: new THREE.MeshStandardMaterial({
+      color: '#9b8264',
+      bumpMap: stoneBump,
+      bumpScale: 0.016,
+      roughness: 0.76,
+      metalness: 0.05,
+    }),
+    stoneTrim: new THREE.MeshStandardMaterial({ color: '#876840', roughness: 0.54, metalness: 0.32 }),
+    brass: new THREE.MeshStandardMaterial({ map: brassTex, roughness: 0.31, metalness: 0.84 }),
+    darkBronze: new THREE.MeshStandardMaterial({ color: '#422f1c', roughness: 0.44, metalness: 0.74 }),
+    walnut: new THREE.MeshStandardMaterial({ color: '#52361f', roughness: 0.66, metalness: 0.08 }),
+    amberBridge: new THREE.MeshPhysicalMaterial({
+      map: brassTex,
+      color: '#cc922e',
+      emissive: '#6e3d06',
+      emissiveIntensity: 0.24,
+      roughness: 0.28,
+      metalness: 0.78,
+      clearcoat: 0.35,
+      transparent: true,
+      opacity: 1,
+    }),
+    cyanRail: new THREE.MeshPhysicalMaterial({
+      map: cyanTex,
+      color: '#22bed8',
+      emissive: '#149bb8',
+      emissiveIntensity: 1.45,
+      roughness: 0.16,
+      metalness: 0.15,
+      clearcoat: 0.6,
+      transparent: true,
+      opacity: 0.92,
+    }),
+    cyanTex,
+    latticeBar: new THREE.MeshPhysicalMaterial({
+      color: '#b8842c',
+      emissive: '#0e4c5e',
+      emissiveIntensity: 0.12,
+      roughness: 0.3,
+      metalness: 0.8,
+      transparent: true,
+      opacity: 0.98,
+    }),
+    prism: new THREE.MeshPhysicalMaterial({
+      color: '#bfeef7',
+      emissive: '#1d8fa8',
+      emissiveIntensity: 0.42,
+      roughness: 0.06,
+      metalness: 0.08,
+      transmission: 0.55,
+      thickness: 0.6,
+      ior: 2.1,
+      iridescence: 0.88,
+      iridescenceIOR: 1.42,
+      clearcoat: 1,
+    }),
+    prismCore: new THREE.MeshStandardMaterial({
+      color: '#6df0ff',
+      emissive: '#29d4f5',
+      emissiveIntensity: 1.95,
+      roughness: 0.15,
+    }),
+    ruby: new THREE.MeshStandardMaterial({
+      color: '#e82638',
+      emissive: '#ff1f38',
+      emissiveIntensity: 1.85,
+      roughness: 0.2,
+      metalness: 0.32,
+    }),
+    laser: new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.65, 0.16, 0.24),
+      transparent: true,
+      opacity: 0.86,
+      depthTest: true,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+    laserImpact: new THREE.MeshStandardMaterial({
+      color: '#ff4d5e',
+      emissive: '#ff243b',
+      emissiveIntensity: 2.1,
+      roughness: 0.2,
+      ...polyOffset,
+    }),
+    umbraFloor: new THREE.MeshBasicMaterial({
+      color: '#295b7a',
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+      ...polyOffset,
+    }),
+    kintsugiGold: new THREE.MeshStandardMaterial({
+      color: '#ffbf47',
+      emissive: '#ff9c1a',
+      emissiveIntensity: 1.85,
+      roughness: 0.22,
+      metalness: 0.65,
+      ...polyOffset,
+    }),
+    weldChannel: new THREE.MeshStandardMaterial({
+      color: '#3c2916',
+      roughness: 0.48,
+      metalness: 0.76,
+      ...polyOffset,
+    }),
+    ghostBridge: new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.35, 0.92, 0.28),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      toneMapped: false,
+      ...polyOffset,
+    }),
+    ghostFilament: new THREE.LineBasicMaterial({
+      color: new THREE.Color(1.3, 0.9, 0.3),
+      transparent: true,
+      opacity: 0,
+      depthTest: true,
+      toneMapped: false,
+    }),
+    porcelain: new THREE.MeshStandardMaterial({ color: '#cbc0ad', roughness: 0.44, metalness: 0.04 }),
+    twinSilver: new THREE.MeshStandardMaterial({
+      color: '#88c6d4',
+      emissive: '#11586b',
+      emissiveIntensity: 0.28,
+      roughness: 0.28,
+      metalness: 0.82,
+    }),
+    courierCore: new THREE.MeshStandardMaterial({
+      color: '#ffba42',
+      emissive: '#ff9614',
+      emissiveIntensity: 1.95,
+      roughness: 0.18,
+    }),
+    haloTex: haloTexture(),
+    cloudTex: nebulaCloudTexture(),
+  };
+}

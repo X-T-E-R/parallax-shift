@@ -1,0 +1,103 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import assert from 'node:assert/strict';
+import { CHAPTERS } from '../src/core/chaptersB';
+import { applySolverAction, solveChapter } from '../src/core/solver';
+import { createInitialState, findShortestStepDirs, tryShift, tryStep } from '../src/core/actions';
+import { computeWeldsForSightline } from '../src/core/topology';
+import { rankForShifts, type Sightline } from '../src/core/types';
+
+const ROOT = process.cwd();
+const EMOJI_RE = /\p{Extended_Pictographic}/u;
+
+function walkFiles(dir: string, exts: string[], out: string[] = []): string[] {
+  for (const entry of readdirSync(dir)) {
+    if (entry === 'node_modules' || entry === 'dist' || entry === '.git' || entry === 'public' || entry === 'artifacts') continue;
+    const full = join(dir, entry);
+    const st = statSync(full);
+    if (st.isDirectory()) walkFiles(full, exts, out);
+    else if (exts.some((e) => entry.endsWith(e))) out.push(full);
+  }
+  return out;
+}
+
+console.log('=== PARALLAX SHIFT · Automated Verification Suite ===\n');
+
+// 1. Deterministic solvability & strict S-rank optimal Shift lock across all 8 chapters
+assert.equal(CHAPTERS.length, 8, 'Must contain exactly 8 handcrafted chapters');
+
+for (const ch of CHAPTERS) {
+  const sol = solveChapter(ch, 8);
+  assert.ok(sol.solvable, `[${ch.code} ${ch.title}] Must have at least one deterministic solution!`);
+  assert.ok(
+    sol.minShifts > 0,
+    `[${ch.code} ${ch.title}] Must require >= 1 SHIFT (no trivial walk-to-goal bypass)!`,
+  );
+  assert.equal(
+    sol.minShifts,
+    ch.parShifts[0],
+    `[${ch.code} ${ch.title}] Exact optimal minShifts (${sol.minShifts}) must equal S-Rank par (${ch.parShifts[0]}) — zero shortcut bypasses allowed!`,
+  );
+
+  // Replay every action from initial state to verify end-to-end determinism
+  let st = createInitialState(ch);
+  for (const act of sol.actions) {
+    const out = applySolverAction(ch, st, act);
+    assert.ok(out.ok, `[${ch.code}] Replay action failed: ${JSON.stringify(act)}`);
+    st = out.state;
+  }
+  assert.equal(st.won, true, `[${ch.code}] Replay did not reach won=true!`);
+  assert.equal(rankForShifts(st.shiftsUsed, ch.parShifts), 'S', `[${ch.code}] Optimal replay must earn S medal!`);
+  if (ch.index === 4 || ch.index === 7 || ch.index === 8) {
+    assert.equal(st.prismInverted, true, `[${ch.code}] Must engage Spectral Prism (no shortcut bypass)!`);
+  }
+  if (ch.index === 5 || ch.index === 8) {
+    assert.ok(st.turntables.some((v) => v !== 0), `[${ch.code}] Must rotate Clockwork Turntable!`);
+  }
+  if (ch.index === 6) {
+    assert.equal(st.sealUnlocked, true, `[${ch.code}] Must unlock Mirror Twin Seal Gate!`);
+  }
+
+  console.log(
+    `  PASS  ${ch.code} · ${ch.title.padEnd(24)} | minShifts=${sol.minShifts} (Par S=${ch.parShifts[0]}) | actions=${sol.totalActions} | states=${sol.exploredStates}`,
+  );
+}
+
+// 2. Verify CH.01 has NO off-axis bypass (only SE · 045 deg welds the broken viaduct) & click-to-walk works
+{
+  const ch1 = CHAPTERS[0];
+  let st = createInitialState(ch1);
+  assert.equal(findShortestStepDirs(ch1, st, 'c1_goal'), null, 'Ch.1 goal must not be reachable before SHIFT');
+  for (const s of [1, 2, 3] as Sightline[]) {
+    const w = computeWeldsForSightline(ch1, st, s, true);
+    assert.equal(w.length, 0, `Ch.1 must have zero unintended welds at sightline ${s}`);
+  }
+  st = { ...st, sightline: 0 };
+  const sh = tryShift(ch1, st);
+  assert.ok(sh.ok);
+  const path = findShortestStepDirs(ch1, sh.state, 'c1_goal');
+  assert.ok(path && path.length > 0, 'Ch.1 goal must be reachable via click-to-walk after SE SHIFT');
+  let cur = sh.state;
+  for (const [dx, dz] of path) {
+    const step = tryStep(ch1, cur, dx, dz);
+    assert.ok(step.ok);
+    cur = step.state;
+  }
+  assert.equal(cur.won, true);
+  console.log('\n  PASS  CH.01 unique SE · 045° sightline lock & click-to-walk shortest path verified');
+}
+
+// 3. Enforce 0 UI Emoji across source/style/HTML files & verify clockwork_courier.glb asset presence
+const glbPath = join(ROOT, 'public', 'models', 'clockwork_courier.glb');
+assert.ok(statSync(glbPath).size > 100_000, 'public/models/clockwork_courier.glb must exist and be valid');
+assert.equal(readFileSync(glbPath).readUInt32LE(0), 0x46546c67, 'clockwork_courier.glb must have valid glTF 2.0 binary magic');
+console.log('  PASS  public/models/clockwork_courier.glb binary glTF 2.0 PBR asset verified');
+
+const uiFiles = walkFiles(ROOT, ['.ts', '.css', '.html']);
+for (const f of uiFiles) {
+  const rel = relative(ROOT, f);
+  const text = readFileSync(f, 'utf8');
+  assert.ok(!EMOJI_RE.test(text), `Emoji detected in ${rel}! Zero UI Emoji policy violated.`);
+}
+console.log(`  PASS  Zero Emoji verified across ${uiFiles.length} source/style/HTML files\n`);
+console.log('ALL TESTS PASSED.');
