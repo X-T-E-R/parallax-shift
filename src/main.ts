@@ -13,7 +13,7 @@ import {
   type GameState,
   type Sightline,
 } from './core/types';
-import { computeWeldsForSightline } from './core/topology';
+import { computeWeldsForSightline, resolveTiles } from './core/topology';
 import {
   createInitialState,
   findShortestStepDirs,
@@ -24,6 +24,7 @@ import {
 } from './core/actions';
 import { applySolverAction, solveChapter } from './core/solver';
 import { DioramaStage } from './render/stage';
+import { rebuildStageOverlays } from './render/overlays';
 import { HorologyAudio } from './audio/synth';
 import { HudController } from './ui/hud';
 import { bindGameInputs } from './ui/input';
@@ -37,6 +38,14 @@ let state: GameState = createInitialState(chapter);
 let undoStack: GameState[] = [];
 let walkQueue: (readonly [number, number])[] = [];
 let walkTimer = 0;
+let clearTimerId: number | null = null;
+
+function cancelClearTimer() {
+  if (clearTimerId !== null) {
+    window.clearTimeout(clearTimerId);
+    clearTimerId = null;
+  }
+}
 
 function syncAll(instant = false, stepOutcome?: ActionOutcome) {
   audio.setSpectrum(activeSpectrum(state));
@@ -89,6 +98,7 @@ const hud = new HudController({
 });
 
 function loadChapter(idx: number) {
+  cancelClearTimer();
   chapterIdx = Math.max(0, Math.min(CHAPTERS.length - 1, idx));
   chapter = CHAPTERS[chapterIdx];
   state = createInitialState(chapter);
@@ -101,6 +111,7 @@ function loadChapter(idx: number) {
 }
 
 function performShift(): boolean {
+  if (hud.modalOpen) return false;
   if (hud.inTitle) hud.enterGameplay();
   walkQueue = [];
   const res = tryShift(chapter, state);
@@ -119,6 +130,7 @@ function performShift(): boolean {
 }
 
 function orbitBy(delta: -1 | 1) {
+  if (hud.modalOpen) return;
   if (hud.inTitle) hud.enterGameplay();
   walkQueue = [];
   const next = ((((state.sightline + delta) % 4) + 4) % 4) as Sightline;
@@ -153,13 +165,19 @@ function performStep(dx: number, dz: number): boolean {
   if (state.won) {
     walkQueue = [];
     audio.win(chapter.index === CHAPTERS.length);
-    window.setTimeout(() => hud.showChapterClear(chapter, state), 320);
+    cancelClearTimer();
+    const clearedChapter = chapter;
+    clearTimerId = window.setTimeout(() => {
+      clearTimerId = null;
+      if (!state.won || hud.inTitle || chapter !== clearedChapter) return;
+      hud.showChapterClear(clearedChapter, state);
+    }, 320);
   }
   return true;
 }
 
 function performInteract(): boolean {
-  if (hud.inTitle) return false;
+  if (hud.inTitle || hud.modalOpen) return false;
   walkQueue = [];
   const prev = state;
   const res = tryInteract(chapter, state);
@@ -184,6 +202,7 @@ function performInteract(): boolean {
 }
 
 function performUndo() {
+  cancelClearTimer();
   walkQueue = [];
   const prev = undoStack.pop();
   if (!prev) return;
@@ -194,6 +213,7 @@ function performUndo() {
 }
 
 function performReset() {
+  cancelClearTimer();
   walkQueue = [];
   hud.hideModals();
   undoStack.push(state);
@@ -208,7 +228,7 @@ bindGameInputs(canvas, stage, hud, {
   onInteract: () => performInteract(),
   onHint: () => hud.toast(chapter.hint, 4600),
   onAdvanceClearModal: () => {
-    if (document.getElementById('clear-modal')!.classList.contains('hidden')) return false;
+    if (!hud.clearModalOpen) return false;
     hud.hideModals();
     if (chapterIdx + 1 < CHAPTERS.length) loadChapter(chapterIdx + 1);
     return true;
@@ -269,10 +289,33 @@ requestAnimationFrame(loop);
     }
     return r.ok;
   },
+  poseCamera: (theta: number, phi?: number) => {
+    const nearS = stage.rig.alignmentPreview().sightline;
+    stage.rig.setFreePose(theta, phi, true);
+    const align = stage.rig.alignmentPreview();
+    if (align.strength > 0) {
+      const r = trySetSightline(chapter, state, align.sightline);
+      if (r.ok) state = r.state;
+    } else if (nearS !== undefined) {
+      // Refresh ghost overlay for posed angle
+      rebuildStageOverlays(
+        (stage as any).weldOverlay,
+        (stage as any).ghostOverlay,
+        (stage as any).laserGroup,
+        stage.palette,
+        chapter,
+        state,
+        resolveTiles(chapter, state),
+        align.sightline,
+      );
+    }
+    hud.syncAlignment(chapter, state, align.sightline, align.strength);
+  },
   interact: () => performInteract(),
   step: (dx: number, dz: number) => performStep(dx, dz),
   closeModals: () => hud.hideModals(),
   solveCurrent: () => {
+    cancelClearTimer();
     for (const a of solveChapter(chapter).actions) {
       const r = applySolverAction(chapter, state, a);
       if (r.ok) {
@@ -286,6 +329,8 @@ requestAnimationFrame(loop);
   },
   stepFrames: (n: number, dt = 1 / 60) => {
     for (let i = 0; i < n; i++) stage.stepFrame(dt);
+    const align = stage.rig.alignmentPreview();
+    hud.syncAlignment(chapter, state, align.sightline, align.strength);
   },
   getState: () => ({
     chapterIndex: chapter.index,

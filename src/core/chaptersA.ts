@@ -89,10 +89,7 @@ export const CHAPTER_3: ChapterDef = {
     {
       id: 'c3_eye',
       pos: [0, 1, -1],
-      beamTiles: [
-        [0, 0, 2],
-        [0, 0, 1],
-      ],
+      beamTiles: [[0, 0, 2]],
     },
   ],
 };

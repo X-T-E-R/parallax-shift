@@ -1,22 +1,22 @@
 import * as THREE from 'three';
-import { SIGHTLINE_RAYS, type ChapterDef, type GameState, type Sightline, type Vec3 } from '../core/types';
+import { SIGHTLINE_RAYS, vecKey, type ChapterDef, type GameState, type Sightline, type Vec3 } from '../core/types';
 import { computeWeldsForSightline, findEclipsingPillar, resolveTiles } from '../core/topology';
 import type { Palette } from './materials';
 
-const CHANNEL_GEO = new THREE.BoxGeometry(0.13, 0.018, 0.88);
-const KINTSUGI_SEG_GEO = new THREE.BoxGeometry(0.044, 0.028, 0.31);
-const PAWL_GEO = new THREE.BoxGeometry(0.16, 0.036, 0.08);
-const GHOST_SEAM_GEO = new THREE.BoxGeometry(0.13, 0.026, 0.88);
-const UMBRA_TILE_GEO = new THREE.PlaneGeometry(0.84, 0.84);
+const CHANNEL_GEO = new THREE.BoxGeometry(0.078, 0.014, 0.88);
+const KINTSUGI_VEIN_GEO = new THREE.BoxGeometry(0.024, 0.024, 0.155);
+const CLASP_RIVET_GEO = new THREE.CylinderGeometry(0.056, 0.068, 0.032, 8);
+const GHOST_SEAM_GEO = new THREE.BoxGeometry(0.11, 0.026, 0.88);
+const UMBRA_TILE_GEO = new THREE.PlaneGeometry(0.82, 0.82);
 UMBRA_TILE_GEO.rotateX(-Math.PI / 2);
 
 function foregroundAnchor(fromPos: Vec3, toPos: Vec3, dir: readonly [number, number], ray: Vec3) {
   const dFrom = fromPos[0] * ray[0] + fromPos[1] * ray[1] + fromPos[2] * ray[2];
   const dTo = toPos[0] * ray[0] + toPos[1] * ray[1] + toPos[2] * ray[2];
   if (dFrom >= dTo) {
-    return new THREE.Vector3(fromPos[0] + dir[0] * 0.48, fromPos[1] + 0.012, fromPos[2] + dir[1] * 0.48);
+    return new THREE.Vector3(fromPos[0] + dir[0] * 0.495, fromPos[1] + 0.01, fromPos[2] + dir[1] * 0.495);
   }
-  return new THREE.Vector3(toPos[0] - dir[0] * 0.48, toPos[1] + 0.012, toPos[2] - dir[1] * 0.48);
+  return new THREE.Vector3(toPos[0] - dir[0] * 0.495, toPos[1] + 0.01, toPos[2] - dir[1] * 0.495);
 }
 
 function makeTubeBetween(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, mat: THREE.Material) {
@@ -28,8 +28,8 @@ function makeTubeBetween(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: num
 }
 
 /**
- * Rebuilds 100% depth-tested Kintsugi weld seams, <=15 deg golden 3D ghost alignment bridges,
- * and Sentinel laser / total-eclipse corona + truncated stubs + umbra shadow corridors.
+ * Rebuilds 100% depth-tested 6-segment Kintsugi weld seams, <=15 deg golden 3D ghost bridges,
+ * and Sentinel vermilion-gold beams / tight solar-eclipse prominence + real-tile umbra medallions.
  */
 export function rebuildStageOverlays(
   weldOverlay: THREE.Group,
@@ -65,29 +65,41 @@ export function rebuildStageOverlays(
 
       grp.add(new THREE.Mesh(CHANNEL_GEO, palette.weldChannel));
 
-      const offsets = [
-        { z: -0.27, x: -0.012, rot: 0.09 },
-        { z: 0.0, x: 0.012, rot: -0.11 },
-        { z: 0.27, x: -0.008, rot: 0.08 },
+      // 6-segment fine zig-zag Kintsugi golden fracture vein centered on the stone joint
+      const veins = [
+        { z: -0.325, x: -0.008, rot: 0.14 },
+        { z: -0.195, x: 0.009, rot: -0.16 },
+        { z: -0.065, x: -0.007, rot: 0.12 },
+        { z: 0.065, x: 0.008, rot: -0.15 },
+        { z: 0.195, x: -0.009, rot: 0.17 },
+        { z: 0.325, x: 0.006, rot: -0.13 },
       ];
-      for (const seg of offsets) {
-        const vein = new THREE.Mesh(KINTSUGI_SEG_GEO, palette.kintsugiGold);
-        vein.position.set(seg.x, 0.009, seg.z);
+      for (const seg of veins) {
+        const vein = new THREE.Mesh(KINTSUGI_VEIN_GEO, palette.kintsugiGold);
+        vein.position.set(seg.x, 0.008, seg.z);
         vein.rotation.y = seg.rot;
         grp.add(vein);
       }
 
+      // Octagonal brass gear-rivet clasps locking both ends of the welded joint
       for (const side of [-1, 1]) {
-        const clasp = new THREE.Mesh(PAWL_GEO, palette.brass);
-        clasp.position.set(0, 0.02, side * 0.41);
+        const clasp = new THREE.Mesh(CLASP_RIVET_GEO, palette.brass);
+        clasp.position.set(0, 0.018, side * 0.415);
         clasp.name = side < 0 ? 'claspL' : 'claspR';
         grp.add(clasp);
       }
       weldOverlay.add(grp);
     } else {
-      // Golden Ghost Bridge on both severed edges + 3D cylindrical sightline threads across the gap!
-      const pA = new THREE.Vector3(w.fromPos[0] + w.dir[0] * 0.47, w.fromPos[1] + 0.016, w.fromPos[2] + w.dir[1] * 0.47);
-      const pB = new THREE.Vector3(w.toPos[0] - w.dir[0] * 0.47, w.toPos[1] + 0.016, w.toPos[2] - w.dir[1] * 0.47);
+      const pA = new THREE.Vector3(
+        w.fromPos[0] + w.dir[0] * 0.48,
+        w.fromPos[1] + 0.016,
+        w.fromPos[2] + w.dir[1] * 0.48,
+      );
+      const pB = new THREE.Vector3(
+        w.toPos[0] - w.dir[0] * 0.48,
+        w.toPos[1] + 0.016,
+        w.toPos[2] - w.dir[1] * 0.48,
+      );
 
       for (const pt of [pA, pB]) {
         const gSeam = new THREE.Mesh(GHOST_SEAM_GEO, palette.ghostBridge);
@@ -98,60 +110,79 @@ export function rebuildStageOverlays(
 
       const perp = alongZ ? new THREE.Vector3(0.36, 0, 0) : new THREE.Vector3(0, 0, 0.36);
       ghostOverlay.add(
-        makeTubeBetween(pA.clone().sub(perp), pB.clone().sub(perp), 0.018, 0.018, palette.ghostBridge),
-        makeTubeBetween(pA.clone().add(perp), pB.clone().add(perp), 0.018, 0.018, palette.ghostBridge),
+        makeTubeBetween(pA.clone().sub(perp), pB.clone().sub(perp), 0.022, 0.022, palette.ghostBridge),
+        makeTubeBetween(pA.clone().add(perp), pB.clone().add(perp), 0.022, 0.022, palette.ghostBridge),
       );
     }
   }
 
-  // Crimson Sentinel Beams & Total Solar Eclipse Visualization (100% depthTest: true!)
+  // Strictly restrict floor markers to real existing non-pillar tiles (zero mid-air ghost pads/rings!)
+  const realFloorKeys = new Set(resolved.filter((t) => t.kind !== 'pillar').map((t) => vecKey(t.pos)));
+
   for (const em of chapter.emitters ?? []) {
     const start = new THREE.Vector3(em.pos[0], em.pos[1], em.pos[2]);
     const eclipsingPillar = findEclipsingPillar(state, resolved, em.pos);
 
     if (eclipsingPillar) {
-      // 1. Fiery Solar-Eclipse Corona Ring centered at em.pos (depthTest: true naturally hides center behind obelisk while fiery rim peeks around!)
+      // Tight solar-eclipse gold-vermilion prominence rim tucked directly behind the 0.82-wide stone obelisk shaft!
       const camDir = new THREE.Vector3(ray[0], ray[1], ray[2]).normalize();
-      const corona = new THREE.Mesh(
-        new THREE.RingGeometry(0.54, 0.72, 40),
-        palette.laser,
+      const coronaCenter = new THREE.Vector3(
+        eclipsingPillar.pos[0] - ray[0],
+        eclipsingPillar.pos[1] - 0.46 - ray[1],
+        eclipsingPillar.pos[2] - ray[2],
       );
-      corona.position.copy(start);
-      corona.lookAt(start.clone().add(camDir));
-      laserGroup.add(corona);
+      const coronaGrp = new THREE.Group();
+      coronaGrp.position.copy(coronaCenter);
+      coronaGrp.lookAt(coronaCenter.clone().add(camDir));
 
-      // 2. Truncated crimson laser stub emerging partway toward beamTiles, severed at the obelisk's umbra edge + cool shadow ray to floor!
+      const rim = new THREE.Mesh(new THREE.RingGeometry(0.57, 0.64, 48), palette.eclipseCorona);
+      coronaGrp.add(rim);
+
+      const flareGeo = new THREE.BoxGeometry(0.034, 0.14, 0.02);
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const f = new THREE.Mesh(flareGeo, palette.eclipseCorona);
+        f.position.set(Math.cos(a) * 0.67, Math.sin(a) * 0.67, 0);
+        f.rotation.z = a - Math.PI / 2;
+        coronaGrp.add(f);
+      }
+      laserGroup.add(coronaGrp);
+
+      // Crisp Astronomical Umbra Sanctuary Medallions ONLY on real walkable floor tiles
       for (const bt of em.beamTiles) {
-        const end = new THREE.Vector3(bt[0], bt[1] + 0.05, bt[2]);
-        const cutPt = start.clone().lerp(end, 0.38);
-        laserGroup.add(makeTubeBetween(start, cutPt, 0.04, 0.05, palette.laser));
-
-        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), palette.laserImpact);
-        spark.position.copy(cutPt);
-        laserGroup.add(spark);
-
-        // Cool-cyan Umbra Shadow Ray from eclipse cut down onto protected floor tile
-        laserGroup.add(makeTubeBetween(cutPt, end, 0.022, 0.042, palette.umbraFloor));
-
+        if (!realFloorKeys.has(vecKey(bt))) continue;
         const umbra = new THREE.Mesh(UMBRA_TILE_GEO, palette.umbraFloor);
-        umbra.position.set(bt[0], bt[1] + 0.012, bt[2]);
-        const border = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.38, 4), palette.brass);
-        border.rotation.x = -Math.PI / 2;
-        border.rotation.z = Math.PI / 4;
-        border.position.set(bt[0], bt[1] + 0.015, bt[2]);
-        laserGroup.add(umbra, border);
+        umbra.position.set(bt[0], bt[1] + 0.011, bt[2]);
+
+        const frame = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.4, 4), palette.brass);
+        frame.rotation.x = -Math.PI / 2;
+        frame.rotation.z = Math.PI / 4;
+        frame.position.set(bt[0], bt[1] + 0.013, bt[2]);
+
+        const crescent = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.21, 24, 1, 0, Math.PI * 1.45), palette.brass);
+        crescent.rotation.x = -Math.PI / 2;
+        crescent.position.set(bt[0], bt[1] + 0.014, bt[2]);
+
+        laserGroup.add(umbra, frame, crescent);
       }
       continue;
     }
 
     for (const bt of em.beamTiles) {
-      const end = new THREE.Vector3(bt[0], bt[1] + 0.08, bt[2]);
-      laserGroup.add(makeTubeBetween(start, end, 0.042, 0.065, palette.laser));
+      if (!realFloorKeys.has(vecKey(bt))) continue;
+      const end = new THREE.Vector3(bt[0], bt[1] + 0.05, bt[2]);
+      laserGroup.add(
+        makeTubeBetween(start, end, 0.024, 0.03, palette.laserCore),
+        makeTubeBetween(start, end, 0.052, 0.068, palette.laserSheath),
+      );
 
-      const scorch = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.34, 24), palette.laserImpact);
-      scorch.rotation.x = -Math.PI / 2;
-      scorch.position.set(bt[0], bt[1] + 0.015, bt[2]);
-      laserGroup.add(scorch);
+      const reticle = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.29, 28), palette.laserCore);
+      reticle.rotation.x = -Math.PI / 2;
+      reticle.position.set(bt[0], bt[1] + 0.014, bt[2]);
+      const bullseye = new THREE.Mesh(new THREE.CircleGeometry(0.08, 18), palette.eclipseCorona);
+      bullseye.rotation.x = -Math.PI / 2;
+      bullseye.position.set(bt[0], bt[1] + 0.015, bt[2]);
+      laserGroup.add(reticle, bullseye);
     }
   }
 }

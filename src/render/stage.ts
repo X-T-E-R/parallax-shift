@@ -7,12 +7,27 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { activeSpectrum, type ActionOutcome, type ChapterDef, type GameState, type Sightline } from '../core/types';
 import { eclipsedEmitterIds, resolveTiles } from '../core/topology';
 import { createPalette, type Palette } from './materials';
-import { ProjectionCameraRig, TAN_HALF_FOV, type CameraRigCallbacks } from './camera';
+import {
+  ProjectionCameraRig,
+  TAN_HALF_FOV,
+  computeChapterFraming,
+  type CameraRigCallbacks,
+} from './camera';
 import { buildAstrolabePlinth, buildEmitterMesh, buildTileMesh, buildTurntableGear } from './meshes';
 import { buildChapterArchitecture } from './architecture';
 import { createCelestialSky, type CelestialSky } from './sky';
 import { CourierActors } from './courier';
 import { rebuildStageOverlays } from './overlays';
+
+const PRISM_CYAN_COL = new THREE.Color('#bfeef7');
+const PRISM_CYAN_EMI = new THREE.Color('#1d8fa8');
+const PRISM_CORE_CYAN = new THREE.Color('#6df0ff');
+const PRISM_CORE_CYAN_EMI = new THREE.Color('#29d4f5');
+
+const PRISM_AMBER_COL = new THREE.Color('#ffe4ad');
+const PRISM_AMBER_EMI = new THREE.Color('#c97210');
+const PRISM_CORE_AMBER = new THREE.Color('#ffd266');
+const PRISM_CORE_AMBER_EMI = new THREE.Color('#ff9614');
 
 export class DioramaStage {
   readonly renderer: THREE.WebGLRenderer;
@@ -38,6 +53,7 @@ export class DioramaStage {
   private turntableGroups = new Map<number, { group: THREE.Group; targetRot: number }>();
   private lastPreviewSightline: Sightline = 0;
   private specMix = 0;
+  private prismPolMix = 0;
   private weldFlash = 0;
   private claspAngle = 0;
   private time = 0;
@@ -103,7 +119,6 @@ export class DioramaStage {
     const rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.rig.camera));
-    // Threshold >= 0.96 (0.98): zero bloom washout on sandstone/courier, crisp glow on Kintsugi seams & lantern!
     this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(sz.x, sz.y), 0.28, 0.32, 0.98));
     this.composer.addPass(new OutputPass());
     window.addEventListener('resize', () => this.resize());
@@ -113,6 +128,11 @@ export class DioramaStage {
     this.rig.setAspect(window.innerWidth / window.innerHeight);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.composer.setSize(window.innerWidth, window.innerHeight);
+    if (this.chapter) {
+      const { center, halfHeight } = computeChapterFraming(this.chapter, this.rig.aspect);
+      this.rig.baseHalfHeight = halfHeight;
+      this.rig.target.copy(center);
+    }
   }
 
   loadChapter(chapter: ChapterDef, state: GameState) {
@@ -124,18 +144,18 @@ export class DioramaStage {
 
     const box = new THREE.Box3();
     for (const t of chapter.tiles) box.expandByPoint(new THREE.Vector3(t.pos[0], t.pos[1], t.pos[2]));
-    const center = box.getCenter(new THREE.Vector3());
+    const geoCenter = box.getCenter(new THREE.Vector3());
     const span = box.getSize(new THREE.Vector3());
     const plinthY = Math.min(-2.8, box.min.y - 1.9);
     const plinthRadius = Math.max(4.6, Math.max(span.x, span.z) * 0.66 + 1.8);
 
-    this.plinthGroup = buildAstrolabePlinth(this.palette, center, plinthY, plinthRadius);
+    this.plinthGroup = buildAstrolabePlinth(this.palette, geoCenter, plinthY, plinthRadius);
     this.root.add(this.plinthGroup);
     this.root.add(buildChapterArchitecture(chapter, this.palette, plinthY));
-    this.sun.target.position.copy(center);
-    this.sun.position.set(center.x + 8, center.y + 14, center.z + 7);
-    this.sky.mistGroup.position.set(center.x, Math.min(-0.4, box.min.y + 1.2), center.z);
-    this.sky.motes.position.set(center.x, center.y, center.z);
+    this.sun.target.position.copy(geoCenter);
+    this.sun.position.set(geoCenter.x + 8, geoCenter.y + 14, geoCenter.z + 7);
+    this.sky.mistGroup.position.set(geoCenter.x, Math.min(-0.4, box.min.y + 1.2), geoCenter.z);
+    this.sky.motes.position.set(geoCenter.x, geoCenter.y, geoCenter.z);
 
     for (const tb of chapter.turntables ?? []) {
       const grp = new THREE.Group();
@@ -151,7 +171,12 @@ export class DioramaStage {
         chapter.tiles.some(
           (o) => o.kind === 'pillar' && o.pos[0] === t.pos[0] && o.pos[1] === t.pos[1] + 1 && o.pos[2] === t.pos[2],
         );
-      const mesh = buildTileMesh(t, this.palette, hasUpper);
+      const hasLower =
+        t.kind === 'pillar' &&
+        chapter.tiles.some(
+          (o) => o.kind === 'pillar' && o.pos[0] === t.pos[0] && o.pos[1] === t.pos[1] - 1 && o.pos[2] === t.pos[2],
+        );
+      const mesh = buildTileMesh(t, this.palette, hasUpper, hasLower);
       if (t.turntableId !== undefined && this.turntableGroups.has(t.turntableId)) {
         const tb = chapter.turntables!.find((x) => x.id === t.turntableId)!;
         mesh.position.set(t.pos[0] - tb.pivot[0], t.pos[1] - tb.y, t.pos[2] - tb.pivot[1]);
@@ -170,9 +195,14 @@ export class DioramaStage {
       this.emitterGroups.set(em.id, emMesh);
     }
 
-    const halfH = Math.max(4.4, Math.max(span.x * 0.48, span.y * 0.62 + 2.3, span.z * 0.48));
-    this.rig.frameChapter(center, halfH, state.sightline, true);
+    const { center, halfHeight } = computeChapterFraming(chapter, this.rig.aspect);
+    this.rig.frameChapter(center, halfHeight, state.sightline, true);
     this.syncState(chapter, state, true);
+  }
+
+  private actorWorldPos(tile: ReturnType<typeof resolveTiles>[number]): THREE.Vector3 {
+    const lift = tile.kind === 'prism' ? 0.024 : tile.kind === 'twin_plate' ? 0.01 : 0;
+    return new THREE.Vector3(tile.pos[0], tile.pos[1] + lift, tile.pos[2]);
   }
 
   syncState(chapter: ChapterDef, state: GameState, instant = false, stepOutcome?: ActionOutcome) {
@@ -192,14 +222,15 @@ export class DioramaStage {
     }
 
     const resolved = resolveTiles(chapter, state);
-    const pPos = new THREE.Vector3(...resolved.find((t) => t.id === state.playerTileId)!.pos);
-    const tPos = state.twinTileId
-      ? new THREE.Vector3(...resolved.find((t) => t.id === state.twinTileId)!.pos)
-      : null;
+    const pTile = resolved.find((t) => t.id === state.playerTileId)!;
+    const tTile = state.twinTileId ? resolved.find((t) => t.id === state.twinTileId)! : null;
+    const pPos = this.actorWorldPos(pTile);
+    const tPos = tTile ? this.actorWorldPos(tTile) : null;
 
     if (instant) {
-      this.actors.placeInstant(pPos, tPos, state.sightline);
+      this.actors.placeInstant(pPos, tPos, this.rig.theta);
       this.specMix = activeSpectrum(state) === 'cyan' ? 1 : 0;
+      this.prismPolMix = state.prismInverted ? 1 : 0;
     } else {
       this.actors.beginStep(false, pPos, stepOutcome?.stepDir, stepOutcome?.weldEdge, state.sightline);
       this.actors.twin.visible = tPos !== null;
@@ -245,10 +276,10 @@ export class DioramaStage {
     this.rig.update(dt);
     const spec = activeSpectrum(this.state);
     this.specMix += ((spec === 'cyan' ? 1 : 0) - this.specMix) * Math.min(1, dt * 6.5);
+    this.prismPolMix += ((this.state.prismInverted ? 1 : 0) - this.prismPolMix) * Math.min(1, dt * 7);
     this.weldFlash = Math.max(0, this.weldFlash - dt * 2.4);
     this.claspAngle *= Math.max(0, 1 - dt * 12);
 
-    // Refresh ghost preview if free-dragging crossed into another quadrant
     const align = this.rig.alignmentPreview();
     if (!this.state.isOrtho && align.sightline !== this.lastPreviewSightline) {
       this.lastPreviewSightline = align.sightline;
@@ -264,7 +295,6 @@ export class DioramaStage {
       );
     }
 
-    // Dynamic twilight / celestial star-sea sky dome + drifting nebula mist
     this.sky.update(
       this.time,
       this.rig.theta,
@@ -275,19 +305,21 @@ export class DioramaStage {
       TAN_HALF_FOV,
     );
 
-    // Spectral phase materials + flowing Cyan Wave energy texture
     this.palette.amberBridge.opacity = 1 - this.specMix * 0.78;
     this.palette.cyanRail.opacity = 0.2 + this.specMix * 0.76;
     this.palette.cyanTex.offset.set(-this.time * 0.24, this.time * 0.16);
     this.palette.kintsugiGold.emissiveIntensity =
       1.72 + Math.sin(this.time * 3.8) * 0.18 + this.weldFlash * 1.15;
 
-    // Ghost alignment bridge opacity strictly driven by live <=15 deg alignment strength!
-    const ghostAlpha = this.state.isOrtho ? 0 : align.strength;
-    this.palette.ghostBridge.opacity = ghostAlpha * 0.68;
-    this.palette.ghostFilament.opacity = ghostAlpha * 0.55;
+    // Prism visual polarity feedback: Cyan crystal by default, radiant Imperial Amber when refracted!
+    this.palette.prism.color.copy(PRISM_CYAN_COL).lerp(PRISM_AMBER_COL, this.prismPolMix);
+    this.palette.prism.emissive.copy(PRISM_CYAN_EMI).lerp(PRISM_AMBER_EMI, this.prismPolMix);
+    this.palette.prismCore.color.copy(PRISM_CORE_CYAN).lerp(PRISM_CORE_AMBER, this.prismPolMix);
+    this.palette.prismCore.emissive.copy(PRISM_CORE_CYAN_EMI).lerp(PRISM_CORE_AMBER_EMI, this.prismPolMix);
 
-    // Interlocking miniature brass clasps on active Kintsugi weld seams
+    const ghostAlpha = this.state.isOrtho ? 0 : align.strength;
+    this.palette.ghostBridge.opacity = ghostAlpha * 0.76;
+
     for (const grp of this.weldOverlay.children) {
       const cL = grp.getObjectByName('claspL');
       const cR = grp.getObjectByName('claspR');
@@ -295,7 +327,6 @@ export class DioramaStage {
       if (cR) cR.rotation.y = -this.claspAngle;
     }
 
-    // 1. Astrolabe plinth rings: precess in Perspective, detent-lock smoothly in Orthographic
     if (this.plinthGroup) {
       const slow = this.plinthGroup.getObjectByName('spinSlow');
       const arm = this.plinthGroup.getObjectByName('armillary');
@@ -314,26 +345,32 @@ export class DioramaStage {
       }
     }
 
-    // 2. Clockwork Turntables
     for (const [, entry] of this.turntableGroups) {
       entry.group.rotation.y += (entry.targetRot - entry.group.rotation.y) * Math.min(1, dt * 11);
     }
 
-    // 3. All tile-level mechanical animations (leverWheel, latticeBars, platePad, prismInner, sealGate)
     for (const [id, grp] of this.tileGroups) {
       const tileDef = this.chapter.tiles.find((t) => t.id === id);
       const sp = grp.getObjectByName('spin');
       if (sp) sp.rotation.y += dt * 1.3;
       const sp2 = grp.getObjectByName('spin2');
       if (sp2) sp2.rotation.z -= dt * 0.95;
+
+      // Prism assembly gracefully levitates to y=1.18 overhead crown when Courier stands on it!
+      const pAsm = grp.getObjectByName('prismAssembly');
+      if (pAsm) {
+        const occupied = this.state.playerTileId === id || this.state.twinTileId === id;
+        const targetAsmY = (occupied ? 1.18 : 0.5) + Math.sin(this.time * 2.5) * 0.04;
+        pAsm.position.y += (targetAsmY - pAsm.position.y) * Math.min(1, dt * 10);
+      }
+
       const bob = grp.getObjectByName('bob') ?? grp.getObjectByName('bobSpin');
       if (bob) {
-        bob.position.y = 0.5 + Math.sin(this.time * 2.5) * 0.045;
+        if (!pAsm) bob.position.y = 0.56 + Math.sin(this.time * 2.5) * 0.045;
         bob.rotation.y += dt * 1.35;
       }
       const pIn = grp.getObjectByName('prismInner');
       if (pIn) {
-        pIn.position.y = 0.5 + Math.sin(this.time * 2.5) * 0.045;
         pIn.rotation.y -= dt * 2.6;
         pIn.rotation.x += dt * 1.4;
       }
@@ -344,7 +381,6 @@ export class DioramaStage {
       }
       const bars = grp.getObjectByName('latticeBars');
       if (bars) {
-        // Physically retract portcullis downward into recessed brass floor slot in Cyan Wave!
         const targetY = -this.specMix * 0.73;
         bars.position.y += (targetY - bars.position.y) * Math.min(1, dt * 10);
       }
@@ -354,19 +390,22 @@ export class DioramaStage {
           this.state.sealUnlocked ||
           this.state.playerTileId === id ||
           this.state.twinTileId === id;
-        const targetPadY = pressed ? 0.006 : 0.036;
+        const targetPadY = pressed ? -0.01 : 0.004;
         pad.position.y += (targetPadY - pad.position.y) * Math.min(1, dt * 12);
       }
+      // Twin seal doors part slightly inside tile bounds and retract cleanly into floor vault!
+      const sDoors = grp.getObjectByName('sealDoors');
       const sL = grp.getObjectByName('sealLeft');
       const sR = grp.getObjectByName('sealRight');
-      if (sL && sR) {
-        const gx = this.state.sealUnlocked ? 0.45 : 0.22;
+      if (sDoors && sL && sR) {
+        const gx = this.state.sealUnlocked ? 0.24 : 0.205;
+        const gy = this.state.sealUnlocked ? -0.75 : 0;
         sL.position.x += (-gx - sL.position.x) * Math.min(1, dt * 8);
         sR.position.x += (gx - sR.position.x) * Math.min(1, dt * 8);
+        sDoors.position.y += (gy - sDoors.position.y) * Math.min(1, dt * 8);
       }
     }
 
-    // 4. Crimson Sentinel Eye breathing & gimbal precession
     const eclipsed = eclipsedEmitterIds(this.chapter, this.state, resolveTiles(this.chapter, this.state));
     for (const [id, grp] of this.emitterGroups) {
       const isEc = eclipsed.has(id);
@@ -382,8 +421,7 @@ export class DioramaStage {
       if (g2) g2.rotation.y -= dt * (isEc ? 0.3 : 1.05);
     }
 
-    // 5. Clockwork Courier GLB + Mirror Twin + Seam Stardust Ripples
-    this.actors.update(dt, this.time, spec);
+    this.actors.update(dt, this.time, this.rig.theta, this.state.stepsTaken);
 
     this.composer.render();
   }

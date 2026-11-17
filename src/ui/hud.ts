@@ -107,8 +107,32 @@ export class HudController {
     this.finaleEl.classList.add('hidden');
   }
 
+  get clearModalOpen(): boolean {
+    return !this.clearEl.classList.contains('hidden');
+  }
+
+  get finaleModalOpen(): boolean {
+    return !this.finaleEl.classList.contains('hidden');
+  }
+
+  get drawerOpen(): boolean {
+    return !this.drawerEl.classList.contains('hidden');
+  }
+
   get modalOpen(): boolean {
-    return !this.clearEl.classList.contains('hidden') || !this.finaleEl.classList.contains('hidden');
+    return this.clearModalOpen || this.finaleModalOpen || this.drawerOpen;
+  }
+
+  dismissOverlay(): boolean {
+    if (this.drawerOpen) {
+      this.closeDrawer();
+      return true;
+    }
+    if (this.finaleModalOpen) {
+      this.hideModals();
+      return true;
+    }
+    return false;
   }
 
   clearToast() {
@@ -154,7 +178,8 @@ export class HudController {
     (document.getElementById('btn-undo') as HTMLButtonElement).disabled = !canUndo;
 
     const shiftBtn = document.getElementById('btn-shift')!;
-    shiftBtn.classList.toggle('ortho-active', state.isOrtho);
+    shiftBtn.classList.toggle('ortho-cyan', state.isOrtho && spec === 'cyan');
+    shiftBtn.classList.toggle('ortho-amber', state.isOrtho && spec === 'amber');
     document.getElementById('shift-btn-title')!.textContent = state.isOrtho
       ? 'RELEASE TO PERSPECTIVE'
       : 'SHIFT PROJECTION';

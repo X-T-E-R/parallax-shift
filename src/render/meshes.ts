@@ -4,8 +4,9 @@ import type { Palette } from './materials';
 
 const SLAB_GEO = new THREE.BoxGeometry(0.95, 0.18, 0.95);
 const CORNICE_GEO = new THREE.BoxGeometry(0.98, 0.045, 0.98);
-const SPANDREL_GEO = new THREE.BoxGeometry(0.86, 0.12, 0.86);
-const PILLAR_GEO = new THREE.BoxGeometry(0.82, 0.96, 0.82);
+const SPANDREL_GEO = new THREE.BoxGeometry(0.88, 0.12, 0.88);
+const PILLAR_MID_GEO = new THREE.BoxGeometry(0.82, 0.96, 0.82);
+const PILLAR_LOW_GEO = new THREE.BoxGeometry(0.82, 0.82, 0.82);
 const TOOTH_GEO = new THREE.BoxGeometry(0.18, 0.1, 0.26);
 
 export function buildAstrolabePlinth(
@@ -21,7 +22,6 @@ export function buildAstrolabePlinth(
   outerRing.rotation.x = Math.PI / 2;
   g.add(outerRing);
 
-  // Degree tick marks around outer astrolabe ring
   const tickGeo = new THREE.BoxGeometry(0.045, 0.05, 0.22);
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
@@ -87,11 +87,17 @@ export function buildTurntableGear(p: Palette, radius = 1.55): THREE.Group {
   return g;
 }
 
-export function buildTileMesh(tile: TileDef, p: Palette, hasUpperBlock = false): THREE.Group {
+export function buildTileMesh(
+  tile: TileDef,
+  p: Palette,
+  hasUpperBlock = false,
+  hasLowerBlock = false,
+): THREE.Group {
   const g = new THREE.Group();
   if (tile.kind === 'pillar') {
-    const col = new THREE.Mesh(PILLAR_GEO, p.stone);
-    col.position.y = -0.48;
+    // Lowest block gets a sculpted inverted-pyramid brass & stone soffit strictly within [-1.0, 0]
+    const col = new THREE.Mesh(hasLowerBlock ? PILLAR_MID_GEO : PILLAR_LOW_GEO, p.stone);
+    col.position.y = hasLowerBlock ? -0.48 : -0.41;
     col.castShadow = true;
     col.receiveShadow = true;
     g.add(col);
@@ -100,8 +106,21 @@ export function buildTileMesh(tile: TileDef, p: Palette, hasUpperBlock = false):
     band.position.y = -0.03;
     g.add(band);
 
+    if (!hasLowerBlock) {
+      const baseRim = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.06, 0.88), p.brass);
+      baseRim.position.y = -0.84;
+      const step1 = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.13, 0.74), p.stoneArch);
+      step1.position.y = -0.93;
+      const step2 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.15, 0.56), p.stoneTrim);
+      step2.position.y = -1.07;
+      const step3 = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.34, 4), p.brass);
+      step3.rotation.x = Math.PI;
+      step3.rotation.y = Math.PI / 4;
+      step3.position.y = -1.31;
+      g.add(baseRim, step1, step2, step3);
+    }
+
     if (!hasUpperBlock) {
-      // Sculpted Monument Valley octagonal cupola + slender brass belfry spire on crown block!
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 0.72), p.stoneArch);
       plinth.position.y = 0.05;
       const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.22, 8), p.stone);
@@ -161,60 +180,62 @@ export function buildTileMesh(tile: TileDef, p: Palette, hasUpperBlock = false):
     ring.position.y = 0.006;
     g.add(ring);
   } else if (tile.kind === 'goal') {
-    const dais = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.12, 24), p.brass);
-    dais.position.y = 0.06;
+    const dais = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.1, 24), p.brass);
+    dais.position.y = 0.05;
     g.add(dais);
     const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.034, 10, 36), p.brass);
-    r1.position.y = 0.58;
+    r1.position.y = 0.56;
     r1.name = 'spin';
     g.add(r1);
     const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.026, 10, 30), p.brass);
-    r2.position.y = 0.58;
+    r2.position.y = 0.56;
     r2.rotation.x = Math.PI / 3;
     r2.name = 'spin2';
     g.add(r2);
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), p.prismCore);
-    gem.position.y = 0.58;
+    gem.position.y = 0.56;
     gem.name = 'bob';
     g.add(gem);
   } else if (tile.kind === 'prism') {
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 0.11, 6), p.brass);
-    base.position.y = 0.055;
+    // Low flush hexagonal brass dais so Courier stands cleanly on top while crystal levitates overhead!
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.41, 0.024, 6), p.brass);
+    base.position.y = 0.012;
     g.add(base);
+
+    const prismAssembly = new THREE.Group();
+    prismAssembly.name = 'prismAssembly';
+    prismAssembly.position.y = 0.5;
     const cradle = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.022, 8, 24), p.brass);
-    cradle.position.y = 0.48;
     cradle.name = 'spin';
-    g.add(cradle);
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.25, 0), p.prism);
-    crystal.position.y = 0.48;
-    crystal.scale.set(0.86, 1.36, 0.86);
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), p.prism);
+    crystal.scale.set(0.86, 1.35, 0.86);
     crystal.name = 'bobSpin';
     crystal.userData.tileId = tile.id;
-    g.add(crystal);
     const inner = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), p.prismCore);
-    inner.position.y = 0.48;
     inner.name = 'prismInner';
-    g.add(inner);
+    prismAssembly.add(cradle, crystal, inner);
+    g.add(prismAssembly);
   } else if (tile.kind === 'lever') {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 0.42, 12), p.darkBronze);
-    post.position.y = 0.21;
-    g.add(post);
+    // Side-mounted cantilevered crank pedestal so Courier stands beside the wheel with 0 overlap!
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.24), p.stoneTrim);
+    shelf.position.set(0, -0.04, -0.44);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.1, 0.4, 12), p.darkBronze);
+    post.position.set(0, 0.2, -0.39);
     const wheelGrp = new THREE.Group();
-    wheelGrp.position.y = 0.44;
+    wheelGrp.position.set(0, 0.42, -0.37);
     wheelGrp.name = 'leverWheel';
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.038, 8, 24), p.brass);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.035, 8, 24), p.brass);
     rim.userData.tileId = tile.id;
-    const spokeA = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.03, 0.03), p.brass);
-    const spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.44, 0.03), p.brass);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.14, 8), p.porcelain);
+    const spokeA = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.028, 0.028), p.brass);
+    const spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.4, 0.028), p.brass);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.13, 8), p.porcelain);
     handle.rotation.x = Math.PI / 2;
-    handle.position.set(0, 0.22, 0.07);
+    handle.position.set(0, 0.2, 0.065);
     wheelGrp.add(rim, spokeA, spokeB, handle);
-    g.add(wheelGrp);
+    g.add(shelf, post, wheelGrp);
   } else if (tile.kind === 'lattice_gate') {
     const frameGrp = new THREE.Group();
     if (tile.facing === 'x') frameGrp.rotation.y = Math.PI / 2;
-    // Recessed brass floor slot where portcullis bars retract into during Cyan Wave
     const slot = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.03, 0.18), p.darkBronze);
     slot.position.y = 0.01;
     frameGrp.add(slot);
@@ -233,24 +254,32 @@ export function buildTileMesh(tile: TileDef, p: Palette, hasUpperBlock = false):
     frameGrp.add(gate);
     g.add(frameGrp);
   } else if (tile.kind === 'seal_gate') {
-    const sealGrp = new THREE.Group();
-    if (tile.facing === 'x') sealGrp.rotation.y = Math.PI / 2;
-    const left = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.76, 0.14), p.brass);
-    left.position.set(-0.22, 0.38, 0);
+    const frameGrp = new THREE.Group();
+    if (tile.facing === 'x') frameGrp.rotation.y = Math.PI / 2;
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.03, 0.18), p.darkBronze);
+    slot.position.y = 0.01;
+    frameGrp.add(slot);
+
+    const doors = new THREE.Group();
+    doors.name = 'sealDoors';
+    const left = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.74, 0.13), p.brass);
+    left.position.set(-0.205, 0.37, 0);
     left.name = 'sealLeft';
     left.castShadow = true;
-    const right = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.76, 0.14), p.brass);
-    right.position.set(0.22, 0.38, 0);
+    const right = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.74, 0.13), p.brass);
+    right.position.set(0.205, 0.37, 0);
     right.name = 'sealRight';
     right.castShadow = true;
-    sealGrp.add(left, right);
-    g.add(sealGrp);
+    doors.add(left, right);
+    frameGrp.add(doors);
+    g.add(frameGrp);
   } else if (tile.kind === 'twin_plate') {
-    const rim = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.43, 28), p.brass);
+    // Flush recessed silver resonance disc (top surface +0.018 unpressed -> +0.004 depressed, zero ankle clipping!)
+    const rim = new THREE.Mesh(new THREE.RingGeometry(0.33, 0.42, 28), p.brass);
     rim.rotation.x = -Math.PI / 2;
     rim.position.y = 0.006;
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.35, 0.06, 24), p.twinSilver);
-    pad.position.y = 0.035;
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.33, 0.028, 24), p.twinSilver);
+    pad.position.y = 0.004;
     pad.name = 'platePad';
     g.add(rim, pad);
   }

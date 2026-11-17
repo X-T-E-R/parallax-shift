@@ -1,11 +1,13 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { CHAPTERS } from '../src/core/chaptersB';
 import { applySolverAction, solveChapter } from '../src/core/solver';
 import { createInitialState, findShortestStepDirs, tryShift, tryStep } from '../src/core/actions';
 import { computeWeldsForSightline } from '../src/core/topology';
-import { rankForShifts, type Sightline } from '../src/core/types';
+import { rankForShifts, vecKey, type Sightline } from '../src/core/types';
+import { ProjectionCameraRig, computeChapterFraming } from '../src/render/camera';
 
 const ROOT = process.cwd();
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
@@ -23,10 +25,21 @@ function walkFiles(dir: string, exts: string[], out: string[] = []): string[] {
 
 console.log('=== PARALLAX SHIFT · Automated Verification Suite ===\n');
 
-// 1. Deterministic solvability & strict S-rank optimal Shift lock across all 8 chapters
+// 1. Deterministic solvability, strict S-rank optimal Shift lock & real beamTiles check across all 8 chapters
 assert.equal(CHAPTERS.length, 8, 'Must contain exactly 8 handcrafted chapters');
 
 for (const ch of CHAPTERS) {
+  // Verify every emitter beamTile hits an existing real non-pillar floor tile (no phantom air pads!)
+  const realWalkableKeys = new Set(ch.tiles.filter((t) => t.kind !== 'pillar').map((t) => vecKey(t.pos)));
+  for (const em of ch.emitters ?? []) {
+    for (const bt of em.beamTiles) {
+      assert.ok(
+        realWalkableKeys.has(vecKey(bt)),
+        `[${ch.code}] Emitter ${em.id} targets phantom/non-floor coordinate ${vecKey(bt)}!`,
+      );
+    }
+  }
+
   const sol = solveChapter(ch, 8);
   assert.ok(sol.solvable, `[${ch.code} ${ch.title}] Must have at least one deterministic solution!`);
   assert.ok(
@@ -52,7 +65,10 @@ for (const ch of CHAPTERS) {
     assert.equal(st.prismInverted, true, `[${ch.code}] Must engage Spectral Prism (no shortcut bypass)!`);
   }
   if (ch.index === 5 || ch.index === 8) {
-    assert.ok(st.turntables.some((v) => v !== 0), `[${ch.code}] Must rotate Clockwork Turntable!`);
+    assert.ok(
+      st.turntables.every((v) => v !== 0),
+      `[${ch.code}] Optimal solution must engage EVERY Clockwork Turntable in the chapter!`,
+    );
   }
   if (ch.index === 6) {
     assert.equal(st.sealUnlocked, true, `[${ch.code}] Must unlock Mirror Twin Seal Gate!`);
@@ -63,7 +79,43 @@ for (const ch of CHAPTERS) {
   );
 }
 
-// 2. Verify CH.01 has NO off-axis bypass (only SE · 045 deg welds the broken viaduct) & click-to-walk works
+// 2. Verify 4-sightline camera framing envelope (zero top clipping & zero bottom HUD bar collision across all 8 chapters!)
+{
+  const rig = new ProjectionCameraRig(null, { onOrbitSightline: () => true });
+  rig.setAspect(1920 / 1080);
+
+  for (const ch of CHAPTERS) {
+    const { center, halfHeight } = computeChapterFraming(ch, 1920 / 1080);
+    for (const s of [0, 1, 2, 3] as Sightline[]) {
+      for (const isOrtho of [false, true]) {
+        rig.frameChapter(center, halfHeight, s, true);
+        rig.syncState(s, isOrtho, true);
+        rig.update(0.016);
+
+        for (const t of ch.tiles) {
+          const topY = t.pos[1] + (t.kind === 'goal' ? 0.96 : t.kind === 'pillar' ? 0.88 : 0.85);
+          const botY = t.pos[1] - 0.35;
+          for (const py of [botY, topY]) {
+            const ndc = new THREE.Vector3(t.pos[0], py, t.pos[2])
+              .applyMatrix4(rig.camera.matrixWorldInverse)
+              .applyMatrix4(rig.camera.projectionMatrix);
+            assert.ok(
+              ndc.y <= 0.88 && ndc.y >= -0.81,
+              `[${ch.code} sightline=${s} ortho=${isOrtho}] Tile ${t.id} (y=${py.toFixed(2)}) out of safe vertical viewport: NDC.y=${ndc.y.toFixed(3)}!`,
+            );
+            assert.ok(
+              Math.abs(ndc.x) <= 0.92,
+              `[${ch.code} sightline=${s} ortho=${isOrtho}] Tile ${t.id} out of horizontal viewport: NDC.x=${ndc.x.toFixed(3)}!`,
+            );
+          }
+        }
+      }
+    }
+  }
+  console.log('\n  PASS  All 8 chapters x 4 sightlines x Persp/Ortho verified inside HUD-safe NDC envelope');
+}
+
+// 3. Verify CH.01 has NO off-axis bypass & click-to-walk works
 {
   const ch1 = CHAPTERS[0];
   let st = createInitialState(ch1);
@@ -84,10 +136,10 @@ for (const ch of CHAPTERS) {
     cur = step.state;
   }
   assert.equal(cur.won, true);
-  console.log('\n  PASS  CH.01 unique SE · 045° sightline lock & click-to-walk shortest path verified');
+  console.log('  PASS  CH.01 unique SE · 045° sightline lock & click-to-walk shortest path verified');
 }
 
-// 3. Enforce 0 UI Emoji across source/style/HTML files & verify clockwork_courier.glb asset presence
+// 4. Enforce 0 UI Emoji & verify clockwork_courier.glb binary glTF 2.0 asset
 const glbPath = join(ROOT, 'public', 'models', 'clockwork_courier.glb');
 assert.ok(statSync(glbPath).size > 100_000, 'public/models/clockwork_courier.glb must exist and be valid');
 assert.equal(readFileSync(glbPath).readUInt32LE(0), 0x46546c67, 'clockwork_courier.glb must have valid glTF 2.0 binary magic');

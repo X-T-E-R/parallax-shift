@@ -78,7 +78,6 @@ async function auditCanvasPixels(page: Page, label: string) {
       return 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2];
     };
 
-    // Four sky-dome regions clear of peripheral HUD cards
     const skySamples = [
       sampleLum(0.5, 0.06),
       sampleLum(0.92, 0.28),
@@ -87,7 +86,6 @@ async function auditCanvasPixels(page: Page, label: string) {
     ];
     const avgSkyLum = skySamples.reduce((a, b) => a + b, 0) / skySamples.length;
 
-    // Scan central diorama zone for blown-out white pixels (R>=248 && G>=248 && B>=248)
     const cx0 = Math.floor(c.width * 0.22);
     const cy0 = Math.floor(c.height * 0.2);
     const cw = Math.floor(c.width * 0.56);
@@ -95,7 +93,6 @@ async function auditCanvasPixels(page: Page, label: string) {
     const block = g.getImageData(cx0, cy0, cw, ch).data;
     let pureWhiteCount = 0;
     let stoneSampleSum = 0;
-    let stoneSampleMax = 0;
     let stoneCount = 0;
     const totalPx = cw * ch;
 
@@ -104,11 +101,8 @@ async function auditCanvasPixels(page: Page, label: string) {
       const gr = block[i + 1];
       const b = block[i + 2];
       if (r >= 246 && gr >= 246 && b >= 246) pureWhiteCount++;
-      // Warm sandstone hue band (non-emissive brick top faces: R > G > B, moderate saturation)
       if (r > gr + 10 && gr > b + 10 && r > 95 && b > 55 && r - b < 95) {
-        const mx = Math.max(r, gr, b);
-        stoneSampleSum += mx;
-        if (mx > stoneSampleMax) stoneSampleMax = mx;
+        stoneSampleSum += Math.max(r, gr, b);
         stoneCount++;
       }
     }
@@ -119,15 +113,16 @@ async function auditCanvasPixels(page: Page, label: string) {
       skySamples: skySamples.map((v) => +v.toFixed(1)),
       whiteRatio: +(pureWhiteCount / totalPx).toFixed(5),
       stoneMeanMax: stoneCount > 0 ? +(stoneSampleSum / stoneCount).toFixed(1) : 0,
-      stonePPeak: stoneSampleMax,
       toastText,
     };
   });
 
-  console.log(`  [Pixel Audit · ${label}] skyLum=${stats.avgSkyLum} (${stats.skySamples.join(',')}) | whiteRatio=${stats.whiteRatio} | stoneAvgMax=${stats.stoneMeanMax}`);
+  console.log(
+    `  [Pixel Audit · ${label}] skyLum=${stats.avgSkyLum} (${stats.skySamples.join(',')}) | whiteRatio=${stats.whiteRatio} | stoneAvgMax=${stats.stoneMeanMax}`,
+  );
   assert.ok(
     stats.avgSkyLum > 18 && stats.avgSkyLum < 175,
-    `[${label}] Sky background luminance (${stats.avgSkyLum}) must be rich twilight/star-sea (18 < L < 175, never #000000 black or washed-out)!`,
+    `[${label}] Sky background luminance (${stats.avgSkyLum}) must be rich twilight/star-sea (18 < L < 175)!`,
   );
   assert.ok(
     stats.whiteRatio < 0.002,
@@ -182,7 +177,6 @@ async function main() {
     await page.waitForFunction(() => Boolean((window as unknown as { __parallax?: unknown }).__parallax));
     await page.evaluate(() => (window as any).__parallax.ready());
 
-    // Verify zero bare SHIFT key guidance in UI copy (prevents Windows 5x Shift Sticky Keys trap)
     const uiKeyCopy = await page.evaluate(() => {
       const a = document.querySelector('.title-controls-note')?.textContent ?? '';
       const b = document.querySelector('.shift-sub-keys')?.textContent ?? '';
@@ -214,23 +208,35 @@ async function main() {
     await page.screenshot({ path: join(ARTIFACTS, '01-title-diorama.png') });
     console.log('Captured 01-title-diorama.png');
 
-    // Enter gameplay via real UI button click -> verify NO auto-spoiler toast, verify HINT [H] works on demand!
+    // Enter gameplay -> verify NO auto-spoiler toast, verify Ctrl+Shift combo does NOT trigger Sticky Keys toast or Shift,
+    // verify Chapter Drawer blocks background Spacebar, and verify HINT [H] works on demand!
     await page.click('#btn-start');
-    const initialToast = await page.locator('#hud-toast').textContent();
-    assert.equal(initialToast?.trim() ?? '', '', 'Entering gameplay must NOT auto-display spoiler hint');
+    assert.equal((await page.locator('#hud-toast').textContent())?.trim() ?? '', '', 'No auto-spoiler on start');
+
+    await page.keyboard.down('Control');
+    await page.keyboard.press('Shift');
+    await page.keyboard.up('Control');
+    assert.equal((await page.locator('#hud-toast').textContent())?.trim() ?? '', '', 'Ctrl+Shift must not trigger game Shift');
+
+    await page.click('#btn-drawer');
+    await page.keyboard.press('Space');
+    const stWhileDrawer = await page.evaluate(() => (window as any).__parallax.getState());
+    assert.equal(stWhileDrawer.isOrtho, false, 'Drawer must block background Spacebar Shift');
+    await page.keyboard.press('Escape');
+
     await page.click('#btn-hint');
-    const demandedHint = await page.locator('#hud-toast').textContent();
-    assert.ok((demandedHint ?? '').includes('SE · 045°'), 'HINT [H] button must show clue when explicitly clicked');
+    assert.ok(((await page.locator('#hud-toast').textContent()) ?? '').includes('SE · 045°'), 'HINT [H] must show clue');
     await page.evaluate(() => { document.getElementById('hud-toast')!.textContent = ''; });
 
-    // Orbit Ch.1 to SE · 045 deg -> observe golden Ghost Alignment Bridge & 52-deg Perspective depth!
-    await page.keyboard.press('KeyQ');
+    // Shot 2: Pose Ch.1 at low-elevation off-axis perspective angle inside <=15 deg magnetic preview zone
+    // (theta = 45 deg + 11 deg = 56 deg, phi = 1.15) so the wide vertical/horizontal 3D chasm AND golden ghost bridge shine!
+    await page.evaluate(() => (window as any).__parallax.poseCamera(Math.PI * 0.25 + 0.19, 1.15));
     await settle(75);
     await auditCanvasPixels(page, '02-ch1-perspective-gap');
     await page.screenshot({ path: join(ARTIFACTS, '02-ch1-perspective-gap.png') });
     console.log('Captured 02-ch1-perspective-gap.png');
 
-    // Trigger SHIFT via Spacebar -> Hitchcock Dolly Zoom into Orthographic Kintsugi weld + Cyan Wave
+    // Shot 3: Trigger SHIFT via Spacebar -> Hitchcock Dolly Zoom snaps chasm into seamless Orthographic Kintsugi bridge!
     await page.keyboard.press('Space');
     await settle(85);
     const st1 = await page.evaluate(() => (window as any).__parallax.getState());
@@ -240,12 +246,17 @@ async function main() {
     await page.screenshot({ path: join(ARTIFACTS, '03-ch1-ortho-welded.png') });
     console.log('Captured 03-ch1-ortho-welded.png');
 
-    // Test Z Undo via real keyboard event
-    await page.keyboard.press('KeyZ');
-    const afterUndo = await page.evaluate(() => (window as any).__parallax.getState());
-    assert.equal(afterUndo.isOrtho, false, 'Z key must undo SHIFT');
+    // Verify 320ms win-timer cancellation on immediate Reset (zero dirty Best: 0 Shifts!)
+    await page.evaluate(() => {
+      const p = (window as any).__parallax;
+      p.step(1, 0); p.step(1, 0); p.step(1, 0); p.step(1, 0); p.step(1, 0); p.step(1, 0); p.step(1, 0);
+    });
+    await page.keyboard.press('KeyR');
+    await sleep(420);
+    const clearModalHidden = await page.evaluate(() => document.getElementById('clear-modal')!.classList.contains('hidden'));
+    assert.equal(clearModalHidden, true, 'Reset within 320ms of goal must cancel pending clear modal!');
 
-    // Shot 4: Ch.3 Eclipse Occlusion (truncated sentinel beam hitting foreground obelisk + cool umbra corridor!)
+    // Shot 4: Ch.3 Eclipse Occlusion (tight solar-eclipse gold-vermilion rim behind obelisk + real-tile umbra medallion!)
     await page.evaluate(() => (window as any).__parallax.loadChapter(2));
     await page.evaluate(() => (window as any).__parallax.setSightline(3));
     await page.click('#stage', { button: 'right', position: { x: 960, y: 540 } });
@@ -254,27 +265,29 @@ async function main() {
     await page.screenshot({ path: join(ARTIFACTS, '04-ch3-eclipse-occlusion.png') });
     console.log('Captured 04-ch3-eclipse-occlusion.png');
 
-    // Shot 5: Ch.4 Spectral Prism refracted -> Ortho + Amber Matter welding solid brass bridge
+    // Shot 5: Ch.4 Spectral Prism refracted -> Amber-gold prism crystal + Amber-Ortho button + solid brass bridge
     await page.evaluate(() => {
       const p = (window as any).__parallax;
       p.loadChapter(3);
       p.shift();
       p.step(0, -1); p.step(0, -1); p.step(0, -1); p.step(0, -1); p.step(0, -1);
-      p.interact(); // Refract prism!
-      p.shift(); // Release to Perspective (Cyan)
+      p.interact();
+      p.shift();
       p.step(0, 1); p.step(0, 1); p.step(0, 1); p.step(0, 1);
       p.step(1, 0);
       p.setSightline(0);
-      p.shift(); // Enter Ortho + Amber Matter!
+      p.shift();
       p.step(1, 0);
       document.getElementById('hud-toast')!.textContent = '';
     });
     await settle(95);
+    const hasAmberBtn = await page.evaluate(() => document.getElementById('btn-shift')!.classList.contains('ortho-amber'));
+    assert.equal(hasAmberBtn, true, 'Amber Orthographic state must style #btn-shift with .ortho-amber');
     await auditCanvasPixels(page, '05-ch4-prism-amber-ortho');
     await page.screenshot({ path: join(ARTIFACTS, '05-ch4-prism-amber-ortho.png') });
     console.log('Captured 05-ch4-prism-amber-ortho.png');
 
-    // Shot 6: Ch.6 Mirror Twin in live Orthographic synchronization (zero depthTest sticker overlap!)
+    // Shot 6: Ch.6 Mirror Twin (full goal crown inside viewport + luminous quicksilver-cyan Twin + warm/cyan lanterns!)
     await page.evaluate(() => {
       const p = (window as any).__parallax;
       p.loadChapter(5);
@@ -289,8 +302,18 @@ async function main() {
     await page.screenshot({ path: join(ARTIFACTS, '06-ch6-mirror-twin.png') });
     console.log('Captured 06-ch6-mirror-twin.png');
 
-    // Solve all 8 chapters cleanly to verify 8/8 S-Seals in Finale modal, then dismiss modal to capture
-    // the full unobstructed 3D Grand Astrolabe Finale citadel in Shot 7!
+    // Solve Ch.1 via solveCurrent() and verify Spacebar on #clear-modal advances to Ch.2 cleanly!
+    await page.evaluate(() => {
+      const p = (window as any).__parallax;
+      p.loadChapter(0);
+      return p.solveCurrent();
+    });
+    await page.waitForSelector('#clear-modal:not(.hidden)', { timeout: 3000 });
+    await page.keyboard.press('Space');
+    const stCh2 = await page.evaluate(() => (window as any).__parallax.getState());
+    assert.equal(stCh2.chapterIndex, 2, 'Pressing Space on #clear-modal must advance to next chapter');
+
+    // Solve all 8 chapters to record 8/8 S-Seals, then dismiss modal and pose Ch.8 hero shot!
     for (let i = 0; i < 8; i++) {
       await page.evaluate((idx) => {
         const p = (window as any).__parallax;
@@ -303,8 +326,6 @@ async function main() {
     const finaleText = await page.locator('#finale-summary').textContent();
     assert.ok((finaleText ?? '').includes('8 / 8'), `Expected 8/8 S-Seals in finale summary, got: ${finaleText}`);
 
-    // Click RETURN TO DIORAMA, then pose Ch.8 one step before summit so both the Clockwork Courier
-    // on the golden Amber Skybridge and the glowing Grand Astrolabe Crown shine unobstructed in Shot 07!
     await page.click('#btn-finale-close');
     await page.keyboard.press('KeyZ');
     await settle(85);

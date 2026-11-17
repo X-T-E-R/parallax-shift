@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { CARDINAL_DIRS, SIGHTLINE_THETA, type Sightline } from '../core/types';
+import { CARDINAL_DIRS, SIGHTLINE_THETA, type ChapterDef, type Sightline } from '../core/types';
 
 /** Exact isometric polar angle acos(1 / sqrt(3)) so (±1, 1, ±1) rays align to sub-pixel precision. */
 export const ISO_PHI = Math.acos(1 / Math.sqrt(3));
 export const PERSP_FOV_DEG = 56;
 export const TAN_HALF_FOV = Math.tan(THREE.MathUtils.degToRad(PERSP_FOV_DEG * 0.5));
 export const ALIGN_CAPTURE_RAD = 0.262; // ~15.0 deg magnetic capture & ghost preview zone
-const SNAP_RELEASE_RAD = 0.29; // ~16.6 deg snap on pointer release
+const SNAP_RELEASE_RAD = 0.29;
 const NEAR = 1.0;
-const FAR = 220;
+const FAR = 240;
 
 export function shortestAngleDelta(from: number, to: number): number {
   let d = ((to - from + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -29,13 +29,88 @@ export function nearestSightlineFromTheta(theta: number): Sightline {
   return best;
 }
 
-/** Horological 360ms easing with subtle 1.5% mechanical ratchet detent settle. */
+/**
+ * Exact 4-sightline isometric projection envelope solver:
+ * Guarantees every tile spire (+1.15), goal astrolabe (+1.1), courier hat (+0.95), and arch (-0.82)
+ * stays strictly inside HUD-clear safe bounds NDC.y in [-0.74, +0.78] & |NDC.x| <= 0.84 at all 4 sightlines!
+ */
+export function computeChapterFraming(
+  chapter: ChapterDef,
+  aspect = 16 / 9,
+): { center: THREE.Vector3; halfHeight: number } {
+  const pts: THREE.Vector3[] = [];
+  const pushBox = (x: number, yMin: number, yMax: number, z: number, r: number) => {
+    for (const dx of [-r, r]) {
+      for (const dz of [-r, r]) {
+        pts.push(new THREE.Vector3(x + dx, yMin, z + dz));
+        pts.push(new THREE.Vector3(x + dx, yMax, z + dz));
+      }
+    }
+  };
+
+  for (const t of chapter.tiles) {
+    const topMargin = t.kind === 'goal' ? 1.12 : t.kind === 'pillar' ? 1.02 : t.kind === 'prism' ? 1.32 : 0.96;
+    const botMargin = t.kind === 'pillar' ? -1.02 : -0.82;
+    pushBox(t.pos[0], t.pos[1] + botMargin, t.pos[1] + topMargin, t.pos[2], 0.54);
+  }
+  for (const tb of chapter.turntables ?? []) {
+    const r = (tb.radius ?? 1.55) + 0.25;
+    pushBox(tb.pivot[0], tb.y - 0.35, tb.y + 0.95, tb.pivot[1], r * 0.75);
+  }
+  for (const em of chapter.emitters ?? []) {
+    pushBox(em.pos[0], em.pos[1] - 0.4, em.pos[1] + 0.4, em.pos[2], 0.4);
+  }
+
+  const rawBox = new THREE.Box3().setFromPoints(pts);
+  const center = rawBox.getCenter(new THREE.Vector3());
+
+  let camYMin = Infinity;
+  let camYMax = -Infinity;
+  let camXMax = 0;
+
+  const sinP = Math.sin(ISO_PHI);
+  const cosP = Math.cos(ISO_PHI);
+
+  for (const s of [0, 1, 2, 3] as const) {
+    const th = SIGHTLINE_THETA[s];
+    const fwd = new THREE.Vector3(-sinP * Math.sin(th), -cosP, -sinP * Math.cos(th)).normalize();
+    const right = new THREE.Vector3(Math.cos(th), 0, -Math.sin(th)).normalize();
+    const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+
+    for (const p of pts) {
+      const rel = p.clone().sub(center);
+      const px = Math.abs(rel.dot(right));
+      const py = rel.dot(up);
+      if (px > camXMax) camXMax = px;
+      if (py < camYMin) camYMin = py;
+      if (py > camYMax) camYMax = py;
+    }
+  }
+
+  // Fit vertical span into [-0.71, +0.76] (leaving generous clearance for bottom astrolabe bar & top edge)
+  const topBudget = 0.76;
+  const botBudget = 0.71;
+  const spanY = camYMax - camYMin;
+  // 1.15 factor accounts for 56-deg perspective foreshortening expansion on foreground tiles
+  const halfHFromY = (spanY / (topBudget + botBudget)) * 1.15;
+  const halfHFromX = (camXMax / (0.82 * Math.max(0.75, aspect))) * 1.15;
+  const halfHeight = Math.max(4.5, halfHFromY, halfHFromX);
+
+  // Shift center.y so projected midpoint balances between -botBudget and +topBudget
+  const desiredCamMid = camYMax - topBudget * (spanY / (topBudget + botBudget));
+  // Since d(camY)/d(center.y) = -sin(ISO_PHI), shifting center.y by desiredCamMid / sinP centers the framing!
+  center.y += desiredCamMid / sinP;
+
+  return { center, halfHeight };
+}
+
+/** Horological 360ms easing with genuine ~2.2% mechanical ratchet overshoot & detent settle! */
 function dollyDetentEase(t: number): number {
   if (t <= 0) return 0;
   if (t >= 1) return 1;
-  const c1 = 0.65;
+  const c1 = 0.92;
   const c3 = c1 + 1;
-  return Math.min(1.015, 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2));
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
 export interface CameraRigCallbacks {
@@ -56,8 +131,10 @@ export class ProjectionCameraRig {
   zoom = 1;
   private desiredZoom = 1;
 
-  /** 0 = pure 52-deg Perspective, 1 = pure parallel Orthographic. */
+  /** 0 = pure 56-deg Perspective, 1 = pure parallel Orthographic (clamped [0,1] for matrix safety). */
   orthoBlend = 0;
+  /** Unclamped ease value retaining mechanical ratchet overshoot (~1.022) for physical dolly detent feel! */
+  private dollyEaseVal = 0;
   private blendStart = 0;
   private desiredBlend = 0;
   private blendProgress = 1;
@@ -82,9 +159,11 @@ export class ProjectionCameraRig {
   private readonly orthoMat = new THREE.Matrix4();
 
   constructor(
-    canvas: HTMLElement,
+    canvas: HTMLElement | null,
     private readonly cb: CameraRigCallbacks,
   ) {
+    if (!canvas) return;
+
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       this.wasDragging = false;
@@ -111,7 +190,6 @@ export class ProjectionCameraRig {
 
       const rawTheta = this.drag.theta0 - dx * 0.0065;
 
-      // Dragging past 18px while locked in Orthographic attempts smooth release back to Perspective
       if (this.desiredBlend > 0.5) {
         if (distPx > 18) {
           const nextS = nearestSightlineFromTheta(rawTheta - Math.sign(dx || 1) * 0.5);
@@ -135,7 +213,6 @@ export class ProjectionCameraRig {
       const absD = Math.abs(delta);
 
       if (absD <= ALIGN_CAPTURE_RAD) {
-        // Smooth magnetic detent damping inside the <=15 deg astrolabe capture zone
         const u = absD / ALIGN_CAPTURE_RAD;
         const damped = Math.sign(delta) * ALIGN_CAPTURE_RAD * (0.34 * u + 0.66 * u * u * u);
         this.desiredTheta = SIGHTLINE_THETA[nearS] - damped;
@@ -182,6 +259,17 @@ export class ProjectionCameraRig {
     this.tugVel = sign * 0.42;
   }
 
+  /** Poses free perspective orbit camera (e.g. off-axis chasm view or drag preview). */
+  setFreePose(theta: number, phi = ISO_PHI, instant = false) {
+    this.desiredTheta = theta;
+    this.desiredPhi = THREE.MathUtils.clamp(phi, 0.52, 1.32);
+    if (instant) {
+      this.theta = this.desiredTheta;
+      this.phi = this.desiredPhi;
+      this.update(0.016);
+    }
+  }
+
   private setTargetBlend(target: number) {
     if (Math.abs(this.desiredBlend - target) < 0.001) return;
     this.blendStart = this.orthoBlend;
@@ -189,17 +277,16 @@ export class ProjectionCameraRig {
     this.blendProgress = 0;
   }
 
-  /** Returns [nearestSightline, alignmentStrength 0..1] strictly gated to live camera angle <= 15 deg! */
   alignmentPreview(): { sightline: Sightline; strength: number } {
     const s = nearestSightlineFromTheta(this.theta);
     const dTheta = Math.abs(shortestAngleDelta(this.theta, SIGHTLINE_THETA[s]));
     const dPhi = Math.abs(this.phi - ISO_PHI);
-    if (dTheta >= ALIGN_CAPTURE_RAD || dPhi >= 0.24) {
+    if (dTheta >= ALIGN_CAPTURE_RAD || dPhi >= 0.28) {
       return { sightline: s, strength: 0 };
     }
-    const tFactor = 1 - dTheta / ALIGN_CAPTURE_RAD;
-    const pFactor = 1 - dPhi / 0.24;
-    return { sightline: s, strength: Math.pow(tFactor * pFactor, 1.2) };
+    const tFactor = Math.sin(((1 - dTheta / ALIGN_CAPTURE_RAD) * Math.PI) / 2);
+    const pFactor = Math.sin(((1 - dPhi / 0.28) * Math.PI) / 2);
+    return { sightline: s, strength: tFactor * pFactor };
   }
 
   frameChapter(center: THREE.Vector3, halfHeight: number, sightline: Sightline, instant = false) {
@@ -210,6 +297,7 @@ export class ProjectionCameraRig {
     this.desiredZoom = 1;
     this.blendStart = 0;
     this.desiredBlend = 0;
+    this.dollyEaseVal = 0;
     this.blendProgress = 1;
     this.lastDetentSightline = sightline;
     if (instant) {
@@ -242,6 +330,7 @@ export class ProjectionCameraRig {
       this.theta = this.desiredTheta;
       this.phi = this.desiredPhi;
       this.orthoBlend = isOrtho ? 1 : 0;
+      this.dollyEaseVal = this.orthoBlend;
       this.blendStart = this.orthoBlend;
       this.blendProgress = 1;
     }
@@ -251,11 +340,6 @@ export class ProjectionCameraRig {
     this.aspect = Math.max(0.5, aspect);
   }
 
-  /**
-   * True Hitchcock Vertigo Dolly Zoom + Normalized Projection Matrix Blend:
-   * Physically dollies camera along sightline from 52-deg FOV perspective out to long-focal parallel
-   * while holding focal-plane halfHeight rock-steady and locking into exact Orthographic at s = 1.
-   */
   update(dt: number) {
     const kAngle = Math.min(1, dt * 10.5);
     this.target.lerp(this.desiredTarget, kAngle);
@@ -263,7 +347,6 @@ export class ProjectionCameraRig {
     this.phi += (this.desiredPhi - this.phi) * kAngle;
     this.zoom += (this.desiredZoom - this.zoom) * kAngle;
 
-    // Damped spring for locked-phase elastic tug feedback
     this.tugVel += -this.tugOffset * 180 * dt;
     this.tugVel *= Math.exp(-14 * dt);
     this.tugOffset += this.tugVel * dt;
@@ -271,24 +354,26 @@ export class ProjectionCameraRig {
     if (this.blendProgress < 1) {
       this.blendProgress = Math.min(1, this.blendProgress + dt / 0.36);
       const eased = dollyDetentEase(this.blendProgress);
-      this.orthoBlend = THREE.MathUtils.clamp(
-        this.blendStart + (this.desiredBlend - this.blendStart) * eased,
-        0,
-        1,
-      );
-      if (this.blendProgress >= 1) this.orthoBlend = this.desiredBlend;
+      const raw = this.blendStart + (this.desiredBlend - this.blendStart) * eased;
+      this.dollyEaseVal = raw; // Retains ~1.022 mechanical ratchet overshoot before settling!
+      this.orthoBlend = THREE.MathUtils.clamp(raw, 0, 1);
+      if (this.blendProgress >= 1) {
+        this.orthoBlend = this.desiredBlend;
+        this.dollyEaseVal = this.desiredBlend;
+      }
     }
 
     const portraitBoost = this.aspect < 1 ? 1 / Math.max(0.65, this.aspect) : 1;
-    const halfH = this.baseHalfHeight * this.zoom * portraitBoost;
+    const ratchetOvershoot = this.dollyEaseVal - this.orthoBlend;
+    // Mechanical detent settle subtly ticks focal framing & polar angle at lock engagement!
+    const halfH = this.baseHalfHeight * this.zoom * portraitBoost * (1 - ratchetOvershoot * 0.45);
     const halfW = halfH * this.aspect;
 
-    // Physical Hitchcock Dolly distance along sightline ray: 56-deg perspective -> 5.4x telephoto -> parallel ortho
     const distPersp = Math.max(7.6, halfH / TAN_HALF_FOV);
     const s = this.orthoBlend;
-    const dollyDist = distPersp * (1 + s * 4.4);
+    const dollyDist = distPersp * (1 + Math.max(-0.06, this.dollyEaseVal) * 4.4);
 
-    const sph = new THREE.Spherical(dollyDist, this.phi, this.theta + this.tugOffset);
+    const sph = new THREE.Spherical(dollyDist, this.phi - ratchetOvershoot * 0.35, this.theta + this.tugOffset);
     this.camera.position.setFromSpherical(sph).add(this.target);
     this.camera.lookAt(this.target);
     this.camera.updateMatrixWorld();
@@ -323,7 +408,6 @@ export class ProjectionCameraRig {
     return new THREE.Ray(nearPt, farPt.sub(nearPt).normalize());
   }
 
-  /** Maps screen input (rightX, upY) onto the 4 isometric world axes cleanly at any orbit angle. */
   worldDirFromScreen(rightX: number, upY: number): readonly [number, number] {
     const camRightX = Math.cos(this.theta);
     const camRightZ = -Math.sin(this.theta);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import { SIGHTLINE_RAYS, type Sightline, type Spectrum, type WeldEdge } from '../core/types';
+import { SIGHTLINE_RAYS, type Sightline, type WeldEdge } from '../core/types';
 import type { Palette } from './materials';
 
 const STEP_DURATION = 0.2;
@@ -10,6 +10,74 @@ function shortestYawDelta(from: number, to: number): number {
   let d = ((to - from + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (d < -Math.PI) d += Math.PI * 2;
   return d;
+}
+
+/**
+ * Desaturates warm bronze baseColorTexture into luminous moonlit quicksilver-celadon
+ * while keeping dark Roman-numeral clock markings crisp!
+ */
+function createQuicksilverTexture(srcMap: THREE.Texture | null): THREE.CanvasTexture | null {
+  const img = srcMap?.image as (HTMLImageElement | HTMLCanvasElement | ImageBitmap) | undefined;
+  if (!img || !('width' in img) || !img.width) return null;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const g = c.getContext('2d')!;
+  g.drawImage(img as CanvasImageSource, 0, 0, 512, 512);
+  const frame = g.getImageData(0, 0, 512, 512);
+  const d = frame.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    if (lum < 48) {
+      // Preserve crisp dark Roman numerals & dial hands in deep navy-slate
+      d[i] = Math.round(lum * 0.55);
+      d[i + 1] = Math.round(lum * 0.78);
+      d[i + 2] = Math.round(lum * 0.95);
+    } else {
+      // Lift warm bronze into gleaming moonlit silver-cyan (sRGB 128..206 -> linear <= 0.62)
+      const lifted = Math.min(204, 108 + lum * 0.52);
+      d[i] = Math.round(lifted * 0.84);
+      d[i + 1] = Math.round(lifted * 0.97);
+      d[i + 2] = Math.round(Math.min(208, lifted * 1.03));
+    }
+  }
+  g.putImageData(frame, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.flipY = srcMap!.flipY;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Strips any tiny isolated sub-pixel triangle fragment behind lower coat (z < -0.126, y in 0.12..0.28). */
+function sanitizeCourierGeometry(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const triCount = Math.floor(pos.count / 3);
+  const keep: number[] = [];
+  for (let t = 0; t < triCount; t++) {
+    const ym = (pos.getY(t * 3) + pos.getY(t * 3 + 1) + pos.getY(t * 3 + 2)) / 3;
+    const zm = (pos.getZ(t * 3) + pos.getZ(t * 3 + 1) + pos.getZ(t * 3 + 2)) / 3;
+    if (ym > 0.12 && ym < 0.28 && zm < -0.126) continue;
+    keep.push(t);
+  }
+  if (keep.length === triCount) return g;
+
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(g.attributes)) {
+    const src = g.attributes[name] as THREE.BufferAttribute;
+    const itemSize = src.itemSize;
+    const arr = new Float32Array(keep.length * 3 * itemSize);
+    keep.forEach((t, oi) => {
+      for (let k = 0; k < 3; k++) {
+        for (let c = 0; c < itemSize; c++) {
+          arr[(oi * 3 + k) * itemSize + c] = src.array[(t * 3 + k) * itemSize + c];
+        }
+      }
+    });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, itemSize));
+  }
+  return out;
 }
 
 interface HopState {
@@ -55,6 +123,7 @@ export class CourierActors {
   private readonly courierLanternGlow: THREE.Mesh;
   private readonly courierLight: THREE.PointLight;
   private readonly twinLanternGlow: THREE.Mesh;
+  private readonly twinLight: THREE.PointLight;
   private readonly cHop: HopState;
   private readonly tHop: HopState;
   private ripples: SeamRipple[] = [];
@@ -63,29 +132,31 @@ export class CourierActors {
     this.courier.add(this.courierBody);
     this.twin.add(this.twinBody);
 
-    // Fallback silhouette while clockwork_courier.glb streams in
     const fbCourier = buildFallbackPawn(palette, false);
     const fbTwin = buildFallbackPawn(palette, true);
     this.courierBody.add(fbCourier);
     this.twinBody.add(fbTwin);
 
-    // Warm horological lantern core + real dynamic point light aligned to Tripo lantern bulb (-0.175, 0.245, 0.01)
-    const bulbGeo = new THREE.SphereGeometry(0.032, 12, 10);
+    // Always-warm candle-gold lantern on Courier (striking warm beacon even inside Cyan Star-Sea!)
+    const bulbGeo = new THREE.SphereGeometry(0.033, 12, 10);
     this.courierLanternGlow = new THREE.Mesh(bulbGeo, palette.courierCore);
     this.courierLanternGlow.position.set(-0.175, 0.245, 0.012);
-    this.courierLight = new THREE.PointLight('#ffb649', 0.72, 3.4, 1.8);
-    this.courierLight.position.set(-0.18, 0.26, 0.03);
+    this.courierLight = new THREE.PointLight('#ffb13b', 1.32, 4.4, 1.5);
+    this.courierLight.position.set(-0.18, 0.26, 0.035);
     this.courierBody.add(this.courierLanternGlow, this.courierLight);
 
+    // Moonlit icy-cyan lantern + floor PointLight on Mirror Twin
     const twinCoreMat = new THREE.MeshStandardMaterial({
-      color: '#7ef3ff',
-      emissive: '#1ec8e8',
-      emissiveIntensity: 1.85,
-      roughness: 0.18,
+      color: '#a8f6ff',
+      emissive: '#2cd6f5',
+      emissiveIntensity: 1.9,
+      roughness: 0.16,
     });
     this.twinLanternGlow = new THREE.Mesh(bulbGeo, twinCoreMat);
     this.twinLanternGlow.position.set(-0.175, 0.245, 0.012);
-    this.twinBody.add(this.twinLanternGlow);
+    this.twinLight = new THREE.PointLight('#74ecff', 1.08, 4.0, 1.55);
+    this.twinLight.position.set(-0.18, 0.26, 0.035);
+    this.twinBody.add(this.twinLanternGlow, this.twinLight);
 
     const mkHop = (): HopState => ({
       from: new THREE.Vector3(),
@@ -112,7 +183,6 @@ export class CourierActors {
       let heroModel: THREE.Object3D;
 
       if (magic.startsWith('Kaydara FBX Binary')) {
-        // Auto-normalize raw Tripo --quad FBX-in-GLB into unit-height +Z-facing PBR MeshStandardMaterial
         const fbx = new FBXLoader().parse(ab, '');
         fbx.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(fbx);
@@ -133,8 +203,8 @@ export class CourierActors {
               map: oldMat?.map ?? null,
               normalMap: oldMat?.normalMap ?? null,
               color: new THREE.Color('#d8cba8'),
-              roughness: 0.36,
-              metalness: 0.78,
+              roughness: 0.34,
+              metalness: 0.8,
             });
           }
         });
@@ -147,33 +217,33 @@ export class CourierActors {
       heroModel.traverse((obj) => {
         const m = obj as THREE.Mesh;
         if (m.isMesh) {
+          m.geometry = sanitizeCourierGeometry(m.geometry);
           m.castShadow = true;
           m.receiveShadow = true;
           const std = m.material as THREE.MeshStandardMaterial;
           if (std && std.isMeshStandardMaterial) {
-            std.envMapIntensity = 0.85;
+            std.envMapIntensity = 0.92;
             std.needsUpdate = true;
           }
         }
       });
 
-      // Clone for Mirror Twin with celestial quicksilver-cyan PBR preserving Tripo normal & roughness relief!
+      // Clone for Mirror Twin with bright desaturated moonlit quicksilver-cyan PBR!
       const twinModel = heroModel.clone(true);
       twinModel.traverse((obj) => {
         const m = obj as THREE.Mesh;
         if (m.isMesh) {
           const orig = m.material as THREE.MeshStandardMaterial;
+          const silverMap = createQuicksilverTexture(orig.map);
           m.material = new THREE.MeshStandardMaterial({
-            map: orig.map,
+            map: silverMap ?? orig.map,
             normalMap: orig.normalMap,
-            roughnessMap: orig.roughnessMap,
-            metalnessMap: orig.metalnessMap,
-            color: new THREE.Color('#7cd8eb'),
-            emissive: new THREE.Color('#0f566b'),
-            emissiveIntensity: 0.34,
-            roughness: 0.92,
-            metalness: 0.9,
-            envMapIntensity: 0.95,
+            color: new THREE.Color('#d6f6ff'),
+            emissive: new THREE.Color('#16607a'),
+            emissiveIntensity: 0.25,
+            roughness: 0.26,
+            metalness: 0.82,
+            envMapIntensity: 1.32,
           });
           m.castShadow = true;
           m.receiveShadow = true;
@@ -189,9 +259,8 @@ export class CourierActors {
     }
   }
 
-  placeInstant(courierPos: THREE.Vector3, twinPos: THREE.Vector3 | null, sightline: Sightline) {
-    // Default friendly facing toward camera/corridor
-    const defaultYaw = ((sightline * Math.PI) / 2 + Math.PI * 0.25) % (Math.PI * 2);
+  placeInstant(courierPos: THREE.Vector3, twinPos: THREE.Vector3 | null, cameraTheta: number) {
+    const greetYaw = cameraTheta - 0.26;
     this.courier.position.copy(courierPos);
     this.cHop.from.copy(courierPos);
     this.cHop.to.copy(courierPos);
@@ -199,8 +268,8 @@ export class CourierActors {
     this.cHop.glideEnd.copy(courierPos);
     this.cHop.t = 1;
     this.cHop.welded = false;
-    this.cHop.targetYaw = defaultYaw;
-    this.courierBody.rotation.set(0, defaultYaw, 0);
+    this.cHop.targetYaw = greetYaw;
+    this.courierBody.rotation.set(0, greetYaw, 0);
 
     this.twin.visible = twinPos !== null;
     if (twinPos) {
@@ -211,15 +280,11 @@ export class CourierActors {
       this.tHop.glideEnd.copy(twinPos);
       this.tHop.t = 1;
       this.tHop.welded = false;
-      this.tHop.targetYaw = defaultYaw;
-      this.twinBody.rotation.set(0, defaultYaw, 0);
+      this.tHop.targetYaw = cameraTheta + 0.26;
+      this.twinBody.rotation.set(0, cameraTheta + 0.26, 0);
     }
   }
 
-  /**
-   * Triggers a 0.20s step; when crossing an orthographic weld, glides continuously in the foreground
-   * depth plane so the character NEVER clips into foreground stone walls or spins 153 deg backward!
-   */
   beginStep(
     isTwin: boolean,
     targetPos: THREE.Vector3,
@@ -250,12 +315,10 @@ export class CourierActors {
       hop.rippleFired = false;
 
       if (dotFrom >= dotTo) {
-        // Stepping from foreground slab onto background slab: glide on foreground plane, snap at t=1!
         hop.glideStart.copy(startWorld);
         hop.glideEnd.set(startWorld.x + dx, startWorld.y, startWorld.z + dz);
         hop.seamPos.set(startWorld.x + dx * 0.5, startWorld.y + 0.02, startWorld.z + dz * 0.5);
       } else {
-        // Stepping from background slab onto foreground slab: enter foreground plane immediately (screen-identical in Ortho)!
         hop.glideStart.set(targetPos.x - dx, targetPos.y, targetPos.z - dz);
         hop.glideEnd.copy(targetPos);
         hop.seamPos.set(targetPos.x - dx * 0.5, targetPos.y + 0.02, targetPos.z - dz * 0.5);
@@ -310,24 +373,39 @@ export class CourierActors {
     this.ripples.push({ ring, sparks, sparkVel: vArr, age: 0 });
   }
 
-  update(dt: number, time: number, spec: Spectrum) {
-    // Spectrum-coupled lantern tint + gentle candle flicker
-    const flicker = 0.92 + Math.sin(time * 9.3) * 0.05 + Math.cos(time * 15.7) * 0.03;
-    if (spec === 'cyan') {
-      this.palette.courierCore.color.set('#66f0ff');
-      this.palette.courierCore.emissive.set('#18b8d9');
-      this.courierLight.color.set('#4de4ff');
-    } else {
-      this.palette.courierCore.color.set('#ffbf47');
-      this.palette.courierCore.emissive.set('#ff9412');
-      this.courierLight.color.set('#ffb84d');
-    }
-    this.palette.courierCore.emissiveIntensity = 1.9 * flicker;
-    this.courierLight.intensity = 0.68 * flicker;
+  update(dt: number, time: number, cameraTheta: number, stepsTaken: number) {
+    // Protagonist lantern is ALWAYS warm candle-gold for solitary-lantern contrast against cyan star-sea!
+    const flicker = 0.93 + Math.sin(time * 9.1) * 0.045 + Math.cos(time * 15.3) * 0.025;
+    this.palette.courierCore.color.set('#ffc452');
+    this.palette.courierCore.emissive.set('#ff9614');
+    this.palette.courierCore.emissiveIntensity = 2.0 * flicker;
+    this.courierLight.color.set('#ffb13b');
+    this.courierLight.intensity = 1.32 * flicker;
+    this.twinLight.intensity = 1.08 * flicker;
 
-    const stepActor = (grp: THREE.Group, body: THREE.Group, hop: HopState, phaseOff: number) => {
+    const stepActor = (
+      grp: THREE.Group,
+      body: THREE.Group,
+      hop: HopState,
+      phaseOff: number,
+      greetBias: number,
+    ) => {
       if (!grp.visible) return;
-      body.rotation.y += shortestYawDelta(body.rotation.y, hop.targetYaw) * Math.min(1, dt * 16);
+
+      if (hop.t >= 1) {
+        if (stepsTaken === 0) {
+          // Before walking, gently greet camera in 3/4 front view as player orbits
+          hop.targetYaw = cameraTheta + greetBias;
+        } else {
+          // Never leave character stiffly showing the back of their head (>100 deg away) when idle
+          const diffCam = shortestYawDelta(cameraTheta, hop.targetYaw);
+          if (Math.abs(diffCam) > 1.72) {
+            hop.targetYaw = cameraTheta + (diffCam >= 0 ? 0.65 : -0.65);
+          }
+        }
+      }
+
+      body.rotation.y += shortestYawDelta(body.rotation.y, hop.targetYaw) * Math.min(1, dt * 14);
 
       if (hop.t < 1) {
         hop.t = Math.min(1, hop.t + dt / STEP_DURATION);
@@ -346,8 +424,8 @@ export class CourierActors {
         } else {
           grp.position.lerpVectors(hop.glideStart, hop.glideEnd, ease);
           body.position.y = Math.sin(hop.t * Math.PI) * 0.11;
-          body.rotation.x = Math.sin(hop.t * Math.PI) * 0.12; // ~7 deg brisk forward lean
-          body.rotation.z = Math.sin(hop.t * Math.PI * 2) * 0.11; // cheerful clockwork waddle
+          body.rotation.x = Math.sin(hop.t * Math.PI) * 0.12;
+          body.rotation.z = Math.sin(hop.t * Math.PI * 2) * 0.11;
         }
       } else {
         body.position.y = Math.sin(time * 2.4 + phaseOff) * 0.008;
@@ -356,10 +434,9 @@ export class CourierActors {
       }
     };
 
-    stepActor(this.courier, this.courierBody, this.cHop, 0);
-    stepActor(this.twin, this.twinBody, this.tHop, 1.7);
+    stepActor(this.courier, this.courierBody, this.cHop, 0, -0.26);
+    stepActor(this.twin, this.twinBody, this.tHop, 1.7, 0.26);
 
-    // Animate golden stardust seam ripples
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       const r = this.ripples[i];
       r.age += dt;

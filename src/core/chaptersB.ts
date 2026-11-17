@@ -109,10 +109,7 @@ export const CHAPTER_8: ChapterDef = {
     {
       id: 'c8_eye',
       pos: [-1, 1, 0],
-      beamTiles: [
-        [-1, 0, 2],
-        [-1, 0, 1],
-      ],
+      beamTiles: [[-1, 0, 2]],
     },
   ],
   tiles: [
