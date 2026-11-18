@@ -121,13 +121,13 @@ console.log('=== PARALLAX SHIFT · R5 Grand-Prize Automated Verification Suite =
   assert.equal(exactPar.rank, 'S');
   assert.equal(exactPar.deltaOverPar, 0);
   assert.equal(exactPar.isNearPar, false);
-  assert.ok(exactPar.ribbonLabel.includes('S SEAL (1 Shift)'));
+  assert.ok(exactPar.ribbonLabel.includes('S 印记'));
 
-  const nearPar = evaluateNearPar(CHAPTERS[1], 3); // CH.02 Par S=2, shiftsUsed=3 -> +1 Shift
+  const nearPar = evaluateNearPar(CHAPTERS[1], 3); // CH.02 Par S=2, shiftsUsed=3 -> +1 次
   assert.equal(nearPar.rank, 'A');
   assert.equal(nearPar.deltaOverPar, 1);
   assert.equal(nearPar.isNearPar, true);
-  assert.ok(nearPar.ribbonLabel.includes('+1 Shift'), `Expected +1 Shift near-par delta, got: ${nearPar.ribbonLabel}`);
+  assert.ok(nearPar.ribbonLabel.includes('+1 次'), `Expected +1 次 near-par delta, got: ${nearPar.ribbonLabel}`);
 
   assert.equal(isCinemaBeatActive('exploring', false, false), false);
   assert.equal(isCinemaBeatActive('exploring', true, false), true, '0.24s lantern ignition enables CinemaZoomGate');
@@ -218,7 +218,7 @@ for (const ch of CHAPTERS) {
   const ledger = computeLedgerSummary(CHAPTERS, perfectBest);
   assert.equal(ledger.sCount, 8);
   assert.equal(ledger.totalShifts, ledger.totalPar);
-  assert.equal(ledger.honorific, 'SOVEREIGN GRAND HOROLOGIST');
+  assert.equal(ledger.honorific, '至高司辰大匠');
 }
 
 // 2. Verify 4-sightline camera framing envelope (zero top clipping & zero bottom HUD bar collision across all 8 chapters!)

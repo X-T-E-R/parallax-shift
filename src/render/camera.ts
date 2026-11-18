@@ -357,18 +357,18 @@ export class ProjectionCameraRig {
   }
 
   update(dt: number) {
-    const kAngle = Math.min(1, dt * 10.5);
+    const kAngle = Math.min(1, dt * 16.5);
     this.target.lerp(this.desiredTarget, kAngle);
     this.theta += shortestAngleDelta(this.theta, this.desiredTheta) * kAngle;
     this.phi += (this.desiredPhi - this.phi) * kAngle;
     this.zoom += (this.desiredZoom - this.zoom) * kAngle;
 
-    this.tugVel += -this.tugOffset * 180 * dt;
-    this.tugVel *= Math.exp(-14 * dt);
+    this.tugVel += -this.tugOffset * 210 * dt;
+    this.tugVel *= Math.exp(-16 * dt);
     this.tugOffset += this.tugVel * dt;
 
     if (this.blendProgress < 1) {
-      this.blendProgress = Math.min(1, this.blendProgress + dt / 0.36);
+      this.blendProgress = Math.min(1, this.blendProgress + dt / 0.21);
       const eased = dollyDetentEase(this.blendProgress);
       const raw = this.blendStart + (this.desiredBlend - this.blendStart) * eased;
       this.dollyEaseVal = raw; // Retains ~1.022 mechanical ratchet overshoot before settling!

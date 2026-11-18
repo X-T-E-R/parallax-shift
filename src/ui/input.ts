@@ -76,7 +76,7 @@ export function bindGameInputs(
       e.preventDefault();
       consecutiveBareShifts++;
       if (!hud.inTitle) {
-        hud.toast('Tip: Use SPACE or Right-Click to Shift smoothly (avoids Windows Sticky Keys).');
+        hud.toast('请优先按 [空格] 或右键压平视差，避免触发系统粘滞键。');
       }
       if (consecutiveBareShifts <= 2) {
         act.onShift();

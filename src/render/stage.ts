@@ -564,7 +564,7 @@ export class DioramaStage {
     }
 
     for (const [, entry] of this.turntableGroups) {
-      entry.group.rotation.y += (entry.targetRot - entry.group.rotation.y) * Math.min(1, motionDt * 11);
+      entry.group.rotation.y += (entry.targetRot - entry.group.rotation.y) * Math.min(1, motionDt * 16);
     }
 
     for (const [id, grp] of this.tileGroups) {

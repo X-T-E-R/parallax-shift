@@ -13,10 +13,10 @@ function t(
 
 export const CHAPTER_0: ChapterDef = {
   index: 0,
-  code: 'CH.00',
-  title: 'Overture Span',
-  subtitle: 'Flatten depth to bridge the severed threshold.',
-  hint: 'Press SPACE or Right-Click to flatten perspective into a single causeway.',
+  code: '序幕',
+  title: '断桥初鸣',
+  subtitle: '压平景深视差，将天际断桥焊为通途。',
+  hint: '按下空格或直接点击发光断桥，即可压平视差通行。',
   initialSightline: 0,
   parShifts: [1, 1],
   tiles: [
@@ -30,10 +30,10 @@ export const CHAPTER_0: ChapterDef = {
 
 export const CHAPTER_1: ChapterDef = {
   index: 1,
-  code: 'CH.01',
-  title: 'The Broken Viaduct',
-  subtitle: 'Orbit until both severed piers meet, then flatten depth.',
-  hint: 'Turn toward the glowing meridian arch until both broken piers touch in view.',
+  code: '第一章',
+  title: '断桥残栈',
+  subtitle: '旋转视角对齐两截断桥，再压平视差跨过深渊。',
+  hint: '朝金色星拱方向旋转画面，让两截断桥首尾相接后按空格。',
   initialSightline: 1,
   parShifts: [1, 2],
   tiles: [
@@ -52,10 +52,10 @@ export const CHAPTER_1: ChapterDef = {
 
 export const CHAPTER_2: ChapterDef = {
   index: 2,
-  code: 'CH.02',
-  title: 'Elevation Paradox',
-  subtitle: 'Ascend an impossible belfry by folding two opposing horizons.',
-  hint: 'Bypass the spire-blocked balcony; weld the lower stair first, then fold the upper crown.',
+  code: '第二章',
+  title: '悖论钟楼',
+  subtitle: '两度折合相对天际，拾级登上错位高塔。',
+  hint: '绕开尖碑挡住的假露台；先焊合中层石阶，再反向折合塔顶。',
   initialSightline: 0,
   parShifts: [2, 3],
   tiles: [
@@ -78,10 +78,10 @@ export const CHAPTER_2: ChapterDef = {
 
 export const CHAPTER_3: ChapterDef = {
   index: 3,
-  code: 'CH.03',
-  title: 'Eclipse Occlusion',
-  subtitle: 'Cast a foreground obelisk across the crimson sentinel to walk in shadow.',
-  hint: 'Line up the tall stone obelisk directly over the crimson eye to cross in umbra.',
+  code: '第三章',
+  title: '日食掩星',
+  subtitle: '借前景石碑遮蔽赤瞳射线，踏过星蚀本影。',
+  hint: '转动视角令高耸方尖碑正对赤瞳哨卫，即可踏入本影通行。',
   initialSightline: 0,
   parShifts: [2, 3],
   tiles: [
@@ -113,10 +113,10 @@ export const CHAPTER_3: ChapterDef = {
 
 export const CHAPTER_4: ChapterDef = {
   index: 4,
-  code: 'CH.04',
-  title: 'Spectral Prism',
-  subtitle: 'Refract phase polarity so brass bridges hold firm inside flattened space.',
-  hint: 'Pass the lowered gate in Cyan Wave to refract the Prism [F], then solidify the brass span.',
+  code: '第四章',
+  title: '分光棱镜',
+  subtitle: '折射光谱极性，令琥珀铜桥在正交态凝为实体。',
+  hint: '先在青波正交态穿过降下的栅门点击棱镜折射，再焊合琥珀铜桥。',
   initialSightline: 0,
   parShifts: [2, 3],
   tiles: [

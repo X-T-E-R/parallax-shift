@@ -84,8 +84,8 @@ export function evaluateNearPar(chapter: ChapterDef, shiftsUsed: number): NearPa
   const isNearPar = deltaOverPar > 0 && deltaOverPar <= 2;
   const ribbonLabel =
     deltaOverPar === 0
-      ? `${chapter.code} HARMONIZED · ${rank} SEAL (${shiftsUsed} Shift${shiftsUsed === 1 ? '' : 's'})`
-      : `${chapter.code} HARMONIZED · ${rank} SEAL (+${deltaOverPar} Shift${deltaOverPar === 1 ? '' : 's'})`;
+      ? `${chapter.code} · 完美契合 · ${rank} 印记（${shiftsUsed} 次压平）`
+      : `${chapter.code} · 星轨贯通 · ${rank} 印记（距最优 +${deltaOverPar} 次）`;
   return {
     rank,
     par,
@@ -222,10 +222,10 @@ export function computeLedgerSummary(
 
   const honorific =
     sCount === chapters.length
-      ? 'SOVEREIGN GRAND HOROLOGIST'
+      ? '至高司辰大匠'
       : sCount >= 5
-        ? 'MASTER ASTROLABE ARCHITECT'
-        : 'KEEPER OF THE EIGHT HORIZONS';
+        ? '浑天星盘宗师'
+        : '八重天际守望者';
 
   return {
     sCount,

@@ -16,10 +16,10 @@ function t(
 
 export const CHAPTER_5: ChapterDef = {
   index: 5,
-  code: 'CH.05',
-  title: 'Clockwork Turntable',
-  subtitle: 'Crank twin escapement gears to orient severed spans before welding.',
-  hint: 'Crank both brass escapement wheels [F] so their stone arms bridge the skyward tiers.',
+  code: '第五章',
+  title: '发条星盘',
+  subtitle: '摇动双联擒纵转轮，令悬空石臂转向接通天阶。',
+  hint: '点击或按 [F] 摇动两处黄铜齿轮转柄，将石臂旋向高处断口。',
   initialSightline: 0,
   parShifts: [2, 3],
   turntables: [
@@ -46,10 +46,10 @@ export const CHAPTER_5: ChapterDef = {
 
 export const CHAPTER_6: ChapterDef = {
   index: 6,
-  code: 'CH.06',
-  title: 'Mirror Twin',
-  subtitle: 'Calibrate your reflection in perspective, then step as one in orthographic lock.',
-  hint: 'Step once offline in perspective so your reflection aligns with the twin silver seals.',
+  code: '第六章',
+  title: '镜偶双生',
+  subtitle: '透视态单步校准身位，正交态与镜中银偶同频踏印。',
+  hint: '先在透视视角向左退一步校准差位，再压平视差双人同时踏亮银印。',
   initialSightline: 0,
   parShifts: [2, 3],
   twinStartPos: [3, 0, 2],
@@ -71,10 +71,10 @@ export const CHAPTER_6: ChapterDef = {
 
 export const CHAPTER_7: ChapterDef = {
   index: 7,
-  code: 'CH.07',
-  title: 'Mobius Belfry',
-  subtitle: 'Spiral upward across three horizons around the central astrolabe column.',
-  hint: 'Ascend the cyan rail to refract the Prism [F], then spiral upward across solid brass.',
+  code: '第七章',
+  title: '莫比乌斯塔',
+  subtitle: '环绕中轴星柱三重折转，盘旋攀上云顶钟楼。',
+  hint: '先踏青波光轨登高折射棱镜，再借琥珀实桥环绕石柱盘旋登顶。',
   initialSightline: 3,
   parShifts: [3, 4],
   tiles: [
@@ -100,10 +100,10 @@ export const CHAPTER_7: ChapterDef = {
 
 export const CHAPTER_8: ChapterDef = {
   index: 8,
-  code: 'CH.08',
-  title: 'Grand Astrolabe Finale',
-  subtitle: 'Harmonize eclipse, escapement gear, prism refraction, and three folded horizons.',
-  hint: 'Eclipse the eye to crank the gear [F], refract the Prism beyond the gate, then crown the summit.',
+  code: '第八章',
+  title: '天顶浑天仪',
+  subtitle: '融汇日食掩星、擒纵转轮与棱镜折射，点亮三重天环。',
+  hint: '先掩住赤瞳摇动转轮，穿栅门折射棱镜后，在琥珀正交态焊合圣坛。',
   initialSightline: 3,
   parShifts: [3, 5],
   turntables: [{ id: 0, pivot: [2, 2], y: 0, radius: 1.55 }],
