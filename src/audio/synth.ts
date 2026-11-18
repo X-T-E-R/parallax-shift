@@ -1,5 +1,11 @@
 import type { Spectrum } from '../core/types';
-import { playRatchetClick, playStoneTap, playTone, playWeldClasp } from './foley';
+import {
+  playFovealLockBell,
+  playRatchetClick,
+  playStoneTap,
+  playTone,
+  playWeldClasp,
+} from './foley';
 
 // D Lydian frequencies (Hz) — luminous, horological, warm yet celestial
 const AMBER_NOTES = [293.66, 369.99, 440.0, 493.88, 554.37, 659.25, 587.33, 440.0];
@@ -19,6 +25,14 @@ export class HorologyAudio {
   private nextNoteTime = 0;
   private stepIdx = 0;
   private spectrum: Spectrum = 'amber';
+  private overtoneOsc: OscillatorNode | null = null;
+  private overtoneHarm: OscillatorNode | null = null;
+  private overtoneGain: GainNode | null = null;
+  private wasCaptureLocked = false;
+  private prevProximity = 0;
+  private motionHold = 0;
+  overtoneFreqHz = 0;
+  captureLocked = false;
   muted = false;
 
   constructor(initialMute = false) {
@@ -74,6 +88,28 @@ export class HorologyAudio {
       this.cyanBus.connect(this.cyanFilter);
       this.cyanFilter.connect(this.reverb);
       this.cyanFilter.connect(this.master);
+
+      // Continuous foveal sightline harmonic overtone voice (rises D5 -> A5 as seam converges)
+      this.overtoneGain = this.ctx.createGain();
+      this.overtoneGain.gain.value = 0;
+      const otFilter = this.ctx.createBiquadFilter();
+      otFilter.type = 'lowpass';
+      otFilter.frequency.value = 2600;
+      this.overtoneOsc = this.ctx.createOscillator();
+      this.overtoneOsc.type = 'sine';
+      this.overtoneOsc.frequency.value = 587.33;
+      this.overtoneHarm = this.ctx.createOscillator();
+      this.overtoneHarm.type = 'triangle';
+      this.overtoneHarm.frequency.value = 880.0;
+      const harmScale = this.ctx.createGain();
+      harmScale.gain.value = 0.28;
+      this.overtoneOsc.connect(otFilter);
+      this.overtoneHarm.connect(harmScale).connect(otFilter);
+      otFilter.connect(this.overtoneGain);
+      this.overtoneGain.connect(this.reverb);
+      this.overtoneGain.connect(this.master);
+      this.overtoneOsc.start();
+      this.overtoneHarm.start();
 
       this.nextNoteTime = this.ctx.currentTime + 0.05;
       this.startLookaheadScheduler();
@@ -143,6 +179,44 @@ export class HorologyAudio {
     this.cyanBus.gain.setTargetAtTime(spec === 'cyan' ? 0.23 : 0.025, now, 0.2);
     this.amberFilter.frequency.setTargetAtTime(spec === 'amber' ? 2300 : 680, now, 0.18);
     this.cyanFilter.frequency.setTargetAtTime(spec === 'cyan' ? 4200 : 820, now, 0.18);
+  }
+
+  /**
+   * Rising foveal sightline harmonic overtone: glides upward from D5 (587.33 Hz) to A5 (880 Hz)
+   * as camera orbit approaches a valid orthographic seam, snapping crisp gold bell at lock!
+   */
+  updateAlignmentOvertone(proximity: number, hasValidSeam: boolean, isOrtho: boolean, dt: number) {
+    const active = !isOrtho && hasValidSeam && proximity > 0.04;
+    const targetHz = active ? +(587.33 * Math.pow(1.5, proximity)).toFixed(2) : 0;
+    const locked = active && proximity >= 0.88;
+    const delta = Math.abs(proximity - this.prevProximity);
+    this.prevProximity = proximity;
+
+    if (delta > 0.0025 && active) {
+      this.motionHold = 0.28;
+    } else {
+      this.motionHold = Math.max(0, this.motionHold - dt);
+    }
+
+    this.overtoneFreqHz = targetHz;
+    if (locked && !this.wasCaptureLocked && this.motionHold > 0) {
+      if (this.ctx && !this.muted && this.ctx.state === 'running') {
+        playFovealLockBell(this.ctx, this.master, this.reverb);
+      }
+    }
+    this.wasCaptureLocked = locked;
+    this.captureLocked = locked;
+
+    if (!this.ctx || !this.overtoneGain || !this.overtoneOsc || !this.overtoneHarm) return;
+    const now = this.ctx.currentTime;
+    if (active && this.motionHold > 0 && !this.muted && this.ctx.state === 'running') {
+      this.overtoneOsc.frequency.setTargetAtTime(targetHz, now, 0.035);
+      this.overtoneHarm.frequency.setTargetAtTime(targetHz * 1.5, now, 0.035);
+      const gainTarget = locked ? 0.015 : 0.078 * proximity * Math.min(1, this.motionHold * 5);
+      this.overtoneGain.gain.setTargetAtTime(gainTarget, now, 0.045);
+    } else {
+      this.overtoneGain.gain.setTargetAtTime(0, now, 0.06);
+    }
   }
 
   orbitTick(hasWeld: boolean) {

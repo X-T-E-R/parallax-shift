@@ -55,11 +55,24 @@ export function playWeldClasp(
   weldCount: number,
 ) {
   const t = ctx.currentTime;
-  playTone(ctx, dryDest, 310, 'triangle', t + 0.03, 0.07, 0.2, 185);
-  const chord = weldCount > 1 ? [587.33, 880.0, 1174.66] : [587.33, 880.0];
-  chord.forEach((f, idx) => {
-    playTone(ctx, wetDest, f, 'sine', t + 0.05 + idx * 0.045, 0.38, 0.2);
+  // 2D unattenuated mechanical detent snap + warm D-Lydian harmonic brass chord on 120ms hitstop
+  playTone(ctx, dryDest, 320, 'triangle', t, 0.065, 0.22, 175);
+  playTone(ctx, dryDest, 1480, 'sine', t + 0.006, 0.03, 0.11, 880);
+  const brassVoices =
+    weldCount > 1
+      ? [293.66, 369.99, 440.0, 587.33, 880.0]
+      : [293.66, 440.0, 587.33, 880.0];
+  brassVoices.forEach((f, idx) => {
+    playTone(ctx, dryDest, f, idx < 2 ? 'sawtooth' : 'triangle', t + 0.018 + idx * 0.016, 0.34, 0.085);
+    playTone(ctx, wetDest, f, 'sine', t + 0.03 + idx * 0.028, 0.52, 0.16);
   });
+}
+
+export function playFovealLockBell(ctx: AudioContext, dryDest: AudioNode, wetDest: AudioNode) {
+  const t = ctx.currentTime;
+  playTone(ctx, dryDest, 1318.51, 'triangle', t, 0.045, 0.11, 880.0);
+  playTone(ctx, wetDest, 880.0, 'sine', t + 0.008, 0.32, 0.15);
+  playTone(ctx, wetDest, 1479.98, 'sine', t + 0.035, 0.38, 0.12);
 }
 
 export function playStoneTap(ctx: AudioContext, dryDest: AudioNode) {

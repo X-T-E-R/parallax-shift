@@ -18,8 +18,10 @@ import {
   chapterAltitude,
   computeArmillaryMilestones,
   createExpeditionProgress,
+  isCinemaBeatActive,
   recordChapterClear,
   resetHintStage,
+  retireOnboardingCue,
   setFlowState,
   setJudgeMode,
   type ArmillaryMilestones,
@@ -51,15 +53,18 @@ const judgeFromUrl = params.get('judge') === '1' || params.get('judge') === 'tru
 function loadSavedExpedition(): ExpeditionProgress {
   let savedBest: Record<number, number> = {};
   let savedMax = 1;
+  let savedCueRetired = false;
   try {
     const rawV2 = localStorage.getItem(STORAGE_KEY_V2);
     if (rawV2) {
       const parsed = JSON.parse(rawV2) as {
         bestShifts?: Record<number, number>;
         maxUnlockedChapter?: number;
+        onboardingCueRetired?: boolean;
       };
       if (parsed.bestShifts) savedBest = parsed.bestShifts;
       if (typeof parsed.maxUnlockedChapter === 'number') savedMax = parsed.maxUnlockedChapter;
+      if (typeof parsed.onboardingCueRetired === 'boolean') savedCueRetired = parsed.onboardingCueRetired;
     } else {
       const rawV1 = localStorage.getItem(LEGACY_BEST_KEY);
       if (rawV1) savedBest = JSON.parse(rawV1) as Record<number, number>;
@@ -67,7 +72,7 @@ function loadSavedExpedition(): ExpeditionProgress {
   } catch {
     savedBest = {};
   }
-  return createExpeditionProgress(judgeFromUrl, savedBest, savedMax);
+  return createExpeditionProgress(judgeFromUrl, savedBest, savedMax, savedCueRetired);
 }
 
 let progress: ExpeditionProgress = loadSavedExpedition();
@@ -79,6 +84,7 @@ function persistProgress() {
       JSON.stringify({
         bestShifts: progress.bestShifts,
         maxUnlockedChapter: progress.maxUnlockedChapter,
+        onboardingCueRetired: progress.onboardingCueRetired,
       }),
     );
   } catch {
@@ -95,6 +101,7 @@ let state: GameState = createInitialState(chapter);
 let undoStack: GameState[] = [];
 let walkQueue: (readonly [number, number])[] = [];
 let walkTimer = 0;
+let autoInteractTileId: string | null = null;
 let prevMilestones: ArmillaryMilestones = [false, false, false];
 
 type ProloguePhase = 'waiting' | 'dolly_wait' | 'auto_walk' | 'beacon_savor' | 'done';
@@ -118,9 +125,20 @@ let ascentState: {
 
 let pendingFinaleTimer: number | null = null;
 
+function syncCinemaGate() {
+  hud.setCinemaMode(
+    isCinemaBeatActive(
+      progress.flowState,
+      pendingClearBeat !== null,
+      pendingFinaleTimer !== null,
+    ),
+  );
+}
+
 function cancelTransitions() {
   pendingClearBeat = null;
   pendingFinaleTimer = null;
+  autoInteractTileId = null;
   if (ascentState !== null) {
     ascentState = null;
     stage.setTransitionPose(0, 0);
@@ -129,14 +147,15 @@ function cancelTransitions() {
     prologuePhase = 'done';
   }
   stage.rig.orbitLocked = progress.flowState === 'playable_title';
+  syncCinemaGate();
 }
 
 function syncAll(instant = false, stepOutcome?: ActionOutcome) {
   audio.setSpectrum(activeSpectrum(state));
   stage.syncState(chapter, state, instant, stepOutcome);
   hud.sync(chapter, state, progress, undoStack.length > 0);
-  const align = stage.rig.alignmentPreview();
-  hud.syncAlignment(chapter, state, align.sightline, align.strength);
+  hud.syncFovealState(chapter, state, progress, stage.fovealTelemetry.locked);
+  syncCinemaGate();
 }
 
 function checkArmillaryMilestones() {
@@ -188,15 +207,12 @@ const hud = new HudController({
   },
   onSelectChapter: (idx) => {
     if (idx < 0) {
-      hud.openDrawer(chapterIdx, progress);
+      hud.toggleDrawer(chapterIdx, progress);
       return;
     }
     loadChapter(idx);
   },
   onToggleJudge: () => toggleJudge(),
-  onShift: () => performShift(),
-  onOrbitDelta: (delta) => orbitBy(delta),
-  onInteract: () => performInteract(),
   onHint: () => handleHint(),
   onUndo: () => performUndo(),
   onReset: () => performReset(),
@@ -205,6 +221,12 @@ const hud = new HudController({
     return audio.muted;
   },
 });
+hud.syncSoundLabel(audio.muted);
+
+function toggleMute() {
+  audio.setMuted(!audio.muted);
+  hud.syncSoundLabel(audio.muted);
+}
 
 function toggleJudge(force?: boolean) {
   const nextJudge = force !== undefined ? force : !progress.judgeUnlocked;
@@ -258,6 +280,7 @@ function startTowerAscent(targetIdx: number) {
   pendingClearBeat = null;
   pendingFinaleTimer = null;
   walkQueue = [];
+  autoInteractTileId = null;
   progress = resetHintStage(setFlowState(progress, 'tower_ascending'));
   stage.setMeridianHint(null);
   stage.rig.orbitLocked = true;
@@ -269,6 +292,7 @@ function startTowerAscent(targetIdx: number) {
     fromAlt: stage.currentAltitude,
     toAlt: chapterAltitude(CHAPTERS[clampedIdx].index),
   };
+  syncCinemaGate();
 }
 
 function triggerPlayableTitleFlatten(): boolean {
@@ -278,7 +302,8 @@ function triggerPlayableTitleFlatten(): boolean {
   if (!res.ok) return false;
   state = res.state;
   prologuePhase = 'dolly_wait';
-  prologueTimer = 0.36;
+  prologueTimer = 0.44;
+  stage.triggerHitstop(0.12, 1.0);
   audio.shift(true, activeSpectrum(state), 1);
   hud.dissolvePlayableTitle();
   syncAll();
@@ -293,6 +318,7 @@ function performShift(): boolean {
   if (pendingClearBeat || pendingFinaleTimer !== null) return false;
 
   walkQueue = [];
+  autoInteractTileId = null;
   const res = tryShift(chapter, state);
   if (!res.ok) {
     audio.denied();
@@ -305,6 +331,13 @@ function performShift(): boolean {
   progress = resetHintStage(progress);
   stage.setMeridianHint(null);
   const weldCount = computeWeldsForSightline(chapter, state, state.sightline, state.isOrtho).length;
+  if (state.isOrtho && weldCount > 0) {
+    stage.triggerHitstop(0.12, 1.0);
+    if (!progress.onboardingCueRetired) {
+      progress = retireOnboardingCue(progress);
+      persistProgress();
+    }
+  }
   audio.shift(state.isOrtho, activeSpectrum(state), weldCount);
   checkArmillaryMilestones();
   syncAll();
@@ -315,6 +348,7 @@ function orbitBy(delta: -1 | 1) {
   if (hud.modalOpen || progress.flowState !== 'exploring') return;
   if (pendingClearBeat || pendingFinaleTimer !== null) return;
   walkQueue = [];
+  autoInteractTileId = null;
   const next = ((((state.sightline + delta) % 4) + 4) % 4) as Sightline;
   const res = trySetSightline(chapter, state, next);
   if (!res.ok) {
@@ -337,7 +371,6 @@ function handleHint() {
   stage.setMeridianHint(targetSightline);
   audio.meridianHint();
   if (progress.hintStage === 1) {
-    // Stage 1: zero text spoiler — only illuminate the 3D golden meridian arch!
     hud.clearToast();
   } else {
     hud.toast(chapter.hint, 4800);
@@ -367,6 +400,7 @@ function performStep(dx: number, dz: number, allowPrologueAuto = false): boolean
 
   if (state.won) {
     walkQueue = [];
+    autoInteractTileId = null;
     stage.actors.celebrate();
     if (chapter.index === 0) {
       audio.win(false);
@@ -380,9 +414,11 @@ function performStep(dx: number, dz: number, allowPrologueAuto = false): boolean
         clearedChapter: chapter,
         shiftsUsed: state.shiftsUsed,
       };
+      syncCinemaGate();
     } else {
       audio.win(true);
       pendingFinaleTimer = 0.85;
+      syncCinemaGate();
     }
   }
   return true;
@@ -392,6 +428,7 @@ function performInteract(): boolean {
   if (hud.modalOpen || progress.flowState !== 'exploring') return false;
   if (pendingClearBeat || pendingFinaleTimer !== null) return false;
   walkQueue = [];
+  autoInteractTileId = null;
   const prev = state;
   const res = tryInteract(chapter, state);
   if (!res.ok) {
@@ -400,6 +437,7 @@ function performInteract(): boolean {
   }
   undoStack.push(prev);
   state = res.state;
+  stage.triggerHitstop(0.085, 0.65);
   if (state.prismInverted !== prev.prismInverted) {
     audio.prism(state.prismInverted);
     if (chapter.index !== 8) {
@@ -453,15 +491,50 @@ bindGameInputs(canvas, stage, hud, {
   onHint: () => handleHint(),
   onUndo: () => performUndo(),
   onReset: () => performReset(),
-  onStepScreen: (rx, uy) => performStep(...stage.rig.worldDirFromScreen(rx, uy)),
-  onTileClick: (picked) => {
-    if (progress.flowState !== 'exploring') return;
+  onToggleDrawer: () => hud.toggleDrawer(chapterIdx, progress),
+  onToggleMute: () => toggleMute(),
+  onStepScreen: (rx, uy) => {
+    autoInteractTileId = null;
+    performStep(...stage.rig.worldDirFromScreen(rx, uy));
+  },
+  onWorldTargetClick: (target) => {
+    if (!target) return;
     audio.unlock();
-    if (picked === state.playerTileId) {
+
+    if (progress.flowState === 'playable_title') {
+      if (target.kind === 'seam') triggerPlayableTitleFlatten();
+      return;
+    }
+    if (progress.flowState !== 'exploring') return;
+
+    if (target.kind === 'seam') {
+      performShift();
+      return;
+    }
+
+    if (target.kind === 'interact') {
+      autoInteractTileId = null;
+      if (target.tileId === state.playerTileId) {
+        performInteract();
+        return;
+      }
+      const dirs = findShortestStepDirs(chapter, state, target.tileId);
+      if (dirs && dirs.length > 0) {
+        walkQueue = [...dirs];
+        walkTimer = 0;
+        autoInteractTileId = target.tileId;
+      } else {
+        audio.blockedTap();
+      }
+      return;
+    }
+
+    autoInteractTileId = null;
+    if (target.tileId === state.playerTileId) {
       performInteract();
       return;
     }
-    const dirs = findShortestStepDirs(chapter, state, picked);
+    const dirs = findShortestStepDirs(chapter, state, target.tileId);
     if (dirs?.length) {
       walkQueue = [...dirs];
       walkTimer = 0;
@@ -479,7 +552,7 @@ if (judgeFromUrl) {
 }
 
 function advanceSimulation(dt: number) {
-  // 1. Act 0 Playable Title automated trot & cloud liftoff after single SPACE press
+  // 1. Act 0 ActionTitleBreaker automated trot & cloud liftoff after gap-click or SPACE
   if (progress.flowState === 'playable_title') {
     if (prologuePhase === 'dolly_wait') {
       prologueTimer -= dt;
@@ -502,7 +575,7 @@ function advanceSimulation(dt: number) {
     }
   }
 
-  // 2. Pending 0.24s lantern-raise beat on CH.01-07 before launching 1.1s cloud ascent
+  // 2. Pending 0.24s lantern-ignition beat on CH.01-07 (CinemaZoomGate active!)
   if (pendingClearBeat !== null) {
     pendingClearBeat.timer -= dt;
     if (pendingClearBeat.timer <= 0) {
@@ -515,7 +588,7 @@ function advanceSimulation(dt: number) {
     }
   }
 
-  // 3. Seamless 1.1s vertical cloud-piercing ascent transition
+  // 3. Seamless 1.1s vertical cloud-piercing ascent transition (CinemaZoomGate active!)
   if (ascentState !== null) {
     ascentState.elapsed += dt;
     const u = Math.min(1, ascentState.elapsed / ASCENT_DURATION);
@@ -555,7 +628,7 @@ function advanceSimulation(dt: number) {
     }
   }
 
-  // 4. CH.08 3-ring Grand Astrolabe ignition beat -> Grand Horologist Ledger
+  // 4. CH.08 3-ring Grand Astrolabe ignition climax -> Grand Horologist Ledger
   if (pendingFinaleTimer !== null) {
     pendingFinaleTimer -= dt;
     if (pendingFinaleTimer <= 0) {
@@ -563,24 +636,38 @@ function advanceSimulation(dt: number) {
       progress = recordChapterClear(progress, chapter.index, state.shiftsUsed);
       progress = setFlowState(progress, 'grand_finale');
       persistProgress();
+      syncCinemaGate();
       hud.showFinale(progress);
     }
   }
 
-  // 5. Pathfinding step queue
+  // 5. Pathfinding step queue + direct 3D prism/lever walk-and-act arrival trigger
   if (walkQueue.length > 0) {
     walkTimer -= dt;
     if (walkTimer <= 0) {
       const next = walkQueue.shift()!;
       const isPrologueAuto = progress.flowState === 'playable_title' && prologuePhase === 'auto_walk';
-      if (!performStep(next[0], next[1], isPrologueAuto)) walkQueue = [];
-      walkTimer = isPrologueAuto ? 0.175 : 0.195;
+      if (!performStep(next[0], next[1], isPrologueAuto)) {
+        walkQueue = [];
+        autoInteractTileId = null;
+      } else {
+        walkTimer = isPrologueAuto ? 0.175 : 0.195;
+        if (walkQueue.length === 0 && autoInteractTileId !== null) {
+          const targetId = autoInteractTileId;
+          autoInteractTileId = null;
+          if (state.playerTileId === targetId && !state.won) {
+            performInteract();
+          }
+        }
+      }
     }
   }
 
   stage.stepFrame(dt);
-  const align = stage.rig.alignmentPreview();
-  hud.syncAlignment(chapter, state, align.sightline, align.strength);
+  const fov = stage.fovealTelemetry;
+  audio.updateAlignmentOvertone(fov.approach, fov.hasValidSeam, state.isOrtho, dt);
+  hud.syncFovealState(chapter, state, progress, fov.locked);
+  syncCinemaGate();
 }
 
 let lastTime = performance.now();
@@ -635,8 +722,16 @@ requestAnimationFrame(loop);
         align.sightline,
       );
     }
-    hud.syncAlignment(chapter, state, align.sightline, align.strength);
+    stage.stepFrame(0.001);
+    audio.updateAlignmentOvertone(
+      stage.fovealTelemetry.approach,
+      stage.fovealTelemetry.hasValidSeam,
+      state.isOrtho,
+      0.016,
+    );
+    hud.syncFovealState(chapter, state, progress, stage.fovealTelemetry.locked);
   },
+  projectWorld: (x: number, y: number, z: number) => stage.projectWorldToScreen([x, y, z]),
   interact: () => performInteract(),
   hint: () => handleHint(),
   step: (dx: number, dz: number) => performStep(dx, dz),
@@ -661,6 +756,7 @@ requestAnimationFrame(loop);
       persistProgress();
       if (chapter.index === CHAPTERS.length) {
         progress = setFlowState(progress, 'grand_finale');
+        syncCinemaGate();
         hud.showFinale(progress);
       } else {
         hud.showAscentRibbon(chapter, state.shiftsUsed);
@@ -678,10 +774,17 @@ requestAnimationFrame(loop);
     ...state,
     orthoBlend: stage.rig.orthoBlend,
   }),
+  getFoveal: () => ({
+    ...stage.fovealTelemetry,
+    overtoneFreqHz: audio.overtoneFreqHz,
+    hitstopMs: stage.hitstopMs,
+    cinema: document.body.dataset.cinema === 'true',
+  }),
   getExpedition: () => ({
     flowState: progress.flowState,
     judgeUnlocked: progress.judgeUnlocked,
     maxUnlockedChapter: progress.maxUnlockedChapter,
+    onboardingCueRetired: progress.onboardingCueRetired,
     hintStage: progress.hintStage,
     bestShifts: { ...progress.bestShifts },
     altitude: +stage.currentAltitude.toFixed(4),

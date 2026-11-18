@@ -1,4 +1,4 @@
-import type { DioramaStage } from '../render/stage';
+import type { DioramaStage, PickedWorldTarget } from '../render/stage';
 import type { HudController } from './hud';
 
 export interface InputActions {
@@ -8,8 +8,10 @@ export interface InputActions {
   onHint: () => void;
   onUndo: () => void;
   onReset: () => void;
+  onToggleDrawer: () => void;
+  onToggleMute: () => void;
   onStepScreen: (rx: number, uy: number) => void;
-  onTileClick: (tileId: string) => void;
+  onWorldTargetClick: (target: PickedWorldTarget) => void;
 }
 
 export function bindGameInputs(
@@ -20,7 +22,7 @@ export function bindGameInputs(
 ) {
   let consecutiveBareShifts = 0;
 
-  // Right-click triggers projection SHIFT (including Act 0 playable title depth flatten!)
+  // Right-click triggers projection SHIFT (including Act 0 ActionTitleBreaker depth flatten!)
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     consecutiveBareShifts = 0;
@@ -29,18 +31,18 @@ export function bindGameInputs(
   });
 
   canvas.addEventListener('pointermove', (e) => {
-    if (hud.modalOpen || hud.inTitle) {
-      stage.updateHover(null);
+    if (hud.modalOpen) {
+      stage.updateHoverTarget(null);
       return;
     }
-    stage.updateHover(stage.pickTile(e.clientX, e.clientY));
+    stage.updateHoverTarget(stage.pickWorldTarget(e.clientX, e.clientY));
   });
 
   canvas.addEventListener('click', (e) => {
     consecutiveBareShifts = 0;
-    if (stage.rig.wasDragging || hud.inTitle || hud.modalOpen) return;
-    const picked = stage.pickTile(e.clientX, e.clientY);
-    if (picked) act.onTileClick(picked);
+    if (stage.rig.wasDragging || hud.modalOpen) return;
+    const picked = stage.pickWorldTarget(e.clientX, e.clientY);
+    if (picked) act.onWorldTargetClick(picked);
   });
 
   window.addEventListener('keydown', (e) => {
@@ -49,11 +51,24 @@ export function bindGameInputs(
       return;
     }
 
-    // Block all background gameplay inputs while Grand Horologist Ledger or Chapter Archive is open
-    if (hud.modalOpen) return;
-
     // Ignore OS / browser / IME modifier combinations (Ctrl+Shift+I, Alt+Shift, Ctrl+R, etc.)
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    // [J] toggles Star Chart / Judge Archive from anywhere (unless Finale modal is open)
+    if (e.code === 'KeyJ' && !e.repeat && !hud.finaleModalOpen) {
+      e.preventDefault();
+      act.onToggleDrawer();
+      return;
+    }
+
+    if (e.code === 'KeyM' && !e.repeat) {
+      e.preventDefault();
+      act.onToggleMute();
+      return;
+    }
+
+    // Block background gameplay inputs while Grand Horologist Ledger or Chapter Archive is open
+    if (hud.modalOpen) return;
 
     if (e.repeat && (e.code === 'Space' || e.code === 'KeyX' || e.key === 'Shift')) return;
 

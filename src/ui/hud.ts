@@ -1,27 +1,23 @@
 import {
-  SIGHTLINE_LABELS,
   activeSpectrum,
   rankForShifts,
   type ChapterDef,
   type GameState,
-  type Sightline,
 } from '../core/types';
 import {
   computeLedgerSummary,
+  evaluateNearPar,
   isChapterUnlocked,
   isSpectrumBadgeVisible,
   type ExpeditionProgress,
 } from '../core/expeditionArc';
-import { computeWeldsForSightline, resolveTiles } from '../core/topology';
+import { resolveTiles } from '../core/topology';
 import { CHAPTERS } from '../core/chaptersB';
 
 export interface HudCallbacks {
   onFlattenTitle: () => void;
   onSelectChapter: (idx: number) => void;
   onToggleJudge: () => void;
-  onShift: () => void;
-  onOrbitDelta: (delta: -1 | 1) => void;
-  onInteract: () => void;
   onHint: () => void;
   onUndo: () => void;
   onReset: () => void;
@@ -31,8 +27,10 @@ export interface HudCallbacks {
 export class HudController {
   private toastTimer: number | null = null;
   private ribbonTimer: number | null = null;
+  private titleHideTimer: number | null = null;
   private activeChapterIdx = 0;
   private wasSpecVisible = false;
+  private fovealLocked = false;
   inTitle = true;
 
   private readonly titleEl = document.getElementById('title-overlay')!;
@@ -43,6 +41,7 @@ export class HudController {
   private readonly toastEl = document.getElementById('hud-toast')!;
   private readonly ribbonEl = document.getElementById('ascent-ribbon')!;
   private readonly ribbonTextEl = document.getElementById('ascent-ribbon-text')!;
+  private readonly contextCueEl = document.getElementById('context-cue')!;
 
   constructor(private cb: HudCallbacks) {
     document.getElementById('btn-title-flatten')!.addEventListener('click', () => this.cb.onFlattenTitle());
@@ -53,24 +52,14 @@ export class HudController {
       if (e.target === this.drawerEl) this.closeDrawer();
     });
 
-    document.getElementById('btn-judge-top')!.addEventListener('click', () => this.cb.onToggleJudge());
     document.getElementById('btn-judge-drawer')!.addEventListener('click', () => this.cb.onToggleJudge());
-
-    document.getElementById('btn-shift')!.addEventListener('click', () => this.cb.onShift());
-    document.getElementById('btn-orbit-prev')!.addEventListener('click', () => this.cb.onOrbitDelta(-1));
-    document.getElementById('btn-orbit-next')!.addEventListener('click', () => this.cb.onOrbitDelta(1));
-    document.getElementById('btn-interact')!.addEventListener('click', () => this.cb.onInteract());
-    document.getElementById('btn-hint')!.addEventListener('click', () => this.cb.onHint());
+    document.getElementById('btn-hint')!.addEventListener('click', () => {
+      this.closeDrawer();
+      this.cb.onHint();
+    });
     document.getElementById('btn-undo')!.addEventListener('click', () => this.cb.onUndo());
     document.getElementById('btn-reset')!.addEventListener('click', () => this.cb.onReset());
-
-    const syncSoundBtns = () => {
-      const muted = this.cb.onToggleSound();
-      document.getElementById('btn-sound')!.textContent = muted ? 'SOUND OFF' : 'SOUND ON';
-      document.getElementById('btn-sound-title')!.textContent = muted ? 'Sound Off' : 'Sound On';
-    };
-    document.getElementById('btn-sound')!.addEventListener('click', syncSoundBtns);
-    document.getElementById('btn-sound-title')!.addEventListener('click', syncSoundBtns);
+    document.getElementById('btn-sound')!.addEventListener('click', () => this.syncSoundLabel(this.cb.onToggleSound()));
 
     document.getElementById('btn-finale-chapters')!.addEventListener('click', () => {
       this.hideModals();
@@ -79,11 +68,31 @@ export class HudController {
     document.getElementById('btn-finale-close')!.addEventListener('click', () => this.hideModals());
   }
 
+  syncSoundLabel(muted: boolean) {
+    document.getElementById('btn-sound')!.textContent = muted ? 'SOUND OFF [M]' : 'SOUND ON [M]';
+  }
+
+  setCinemaMode(active: boolean) {
+    const val = active ? 'true' : 'false';
+    if (document.body.dataset.cinema !== val) {
+      document.body.dataset.cinema = val;
+    }
+  }
+
   dissolvePlayableTitle() {
     this.titleEl.classList.add('dissolving');
+    if (this.titleHideTimer !== null) window.clearTimeout(this.titleHideTimer);
+    this.titleHideTimer = window.setTimeout(() => {
+      this.titleEl.classList.add('hidden');
+      this.titleHideTimer = null;
+    }, 200);
   }
 
   enterGameplay() {
+    if (this.titleHideTimer !== null) {
+      window.clearTimeout(this.titleHideTimer);
+      this.titleHideTimer = null;
+    }
     this.inTitle = false;
     this.titleEl.classList.remove('dissolving');
     this.titleEl.classList.add('hidden');
@@ -136,14 +145,14 @@ export class HudController {
   }
 
   showAscentRibbon(chapter: ChapterDef, shiftsUsed: number) {
-    const rank = rankForShifts(shiftsUsed, chapter.parShifts);
-    this.ribbonTextEl.textContent = `${chapter.code} HARMONIZED · ${rank} SEAL (${shiftsUsed} Shift${shiftsUsed === 1 ? '' : 's'})`;
+    const feedback = evaluateNearPar(chapter, shiftsUsed);
+    this.ribbonTextEl.textContent = feedback.ribbonLabel;
     this.ribbonEl.classList.add('visible');
     if (this.ribbonTimer !== null) window.clearTimeout(this.ribbonTimer);
     this.ribbonTimer = window.setTimeout(() => {
       this.ribbonEl.classList.remove('visible');
       this.ribbonTimer = null;
-    }, 2400);
+    }, 3400);
   }
 
   hideAscentRibbon() {
@@ -154,18 +163,42 @@ export class HudController {
     this.ribbonEl.classList.remove('visible');
   }
 
-  /** Real-time sightline dot & label update driven by live camera theta <= 15 deg capture zone. */
-  syncAlignment(chapter: ChapterDef, state: GameState, liveSightline: Sightline, strength: number) {
-    const shownSightline = state.isOrtho ? state.sightline : liveSightline;
-    document.getElementById('sightline-label')!.textContent = SIGHTLINE_LABELS[shownSightline];
-    const hasWelds = computeWeldsForSightline(chapter, state, shownSightline, true).length > 0;
-    const ready = state.isOrtho ? hasWelds : strength > 0.02 && hasWelds;
-    document.getElementById('sightline-dot')!.classList.toggle('ready', ready);
+  syncFovealState(
+    chapter: ChapterDef,
+    state: GameState,
+    progress: ExpeditionProgress,
+    locked: boolean,
+  ) {
+    this.fovealLocked = locked;
+    this.updateContextWhisper(chapter, state, progress);
+  }
+
+  private updateContextWhisper(chapter: ChapterDef, state: GameState, progress: ExpeditionProgress) {
+    if (chapter.index === 0) {
+      this.contextCueEl.textContent = '';
+      return;
+    }
+    const curTile = resolveTiles(chapter, state).find((t) => t.id === state.playerTileId);
+    if (curTile?.kind === 'prism') {
+      this.contextCueEl.textContent = '轻点棱镜或按 [F] 折射相位';
+      return;
+    }
+    if (curTile?.kind === 'lever') {
+      this.contextCueEl.textContent = '轻点齿轮柄或按 [F] 旋动星盘';
+      return;
+    }
+    if (chapter.index === 1 && !progress.onboardingCueRetired && !state.isOrtho) {
+      this.contextCueEl.textContent = this.fovealLocked
+        ? '按 [SPACE] 或轻点金缝压平视差'
+        : '拖动画面对齐断桥金环';
+      return;
+    }
+    this.contextCueEl.textContent = '';
   }
 
   syncJudgeControls(progress: ExpeditionProgress) {
-    const topBtn = document.getElementById('btn-judge-top')!;
-    topBtn.textContent = progress.judgeUnlocked ? 'JUDGE ON' : 'JUDGE';
+    const topBtn = document.getElementById('btn-drawer')!;
+    topBtn.textContent = progress.judgeUnlocked ? '星图 / 评委 · 全开 [J]' : '星图 / 评委 [J]';
     topBtn.classList.toggle('active', progress.judgeUnlocked);
 
     const drawerBtn = document.getElementById('btn-judge-drawer')!;
@@ -182,10 +215,10 @@ export class HudController {
     this.activeChapterIdx = chapter.index - 1;
     document.getElementById('hud-code')!.textContent = chapter.code;
     document.getElementById('hud-title')!.textContent = chapter.title;
-    document.getElementById('hud-subtitle')!.textContent = chapter.subtitle;
 
     const projEl = document.getElementById('badge-proj')!;
     projEl.textContent = state.isOrtho ? 'ORTHOGRAPHIC' : 'PERSPECTIVE';
+    projEl.classList.toggle('ortho', state.isOrtho);
 
     const spec = activeSpectrum(state);
     const specEl = document.getElementById('badge-spec')!;
@@ -193,7 +226,7 @@ export class HudController {
     specEl.textContent = spec === 'cyan' ? 'CYAN WAVE' : 'AMBER MATTER';
     const justAwakened = showSpec && !this.wasSpecVisible && chapter.index === 4;
     this.wasSpecVisible = showSpec;
-    specEl.className = `state-pill ${spec}${showSpec ? '' : ' hidden'}${justAwakened ? ' spec-awaken' : ''}`;
+    specEl.className = `state-glyph ${spec} sky-glyph${showSpec ? '' : ' hidden'}${justAwakened ? ' spec-awaken' : ''}`;
 
     document.getElementById('badge-shifts')!.textContent = `SHIFTS ${state.shiftsUsed} · PAR ${chapter.parShifts[0]}`;
     (document.getElementById('btn-undo') as HTMLButtonElement).disabled = !canUndo;
@@ -202,30 +235,14 @@ export class HudController {
     hintBtn.textContent = progress.hintStage === 1 ? 'HINT [H] · 2/2' : 'HINT [H]';
     hintBtn.classList.toggle('hint-stage-1', progress.hintStage === 1);
 
-    // Single-DOF onboarding cue on CH.01: gently highlight [Q] ORBIT [E] until player rotates
-    const orbitCluster = document.getElementById('orbit-cluster')!;
-    orbitCluster.classList.toggle(
-      'orbit-cue',
-      chapter.index === 1 && state.sightline === chapter.initialSightline && state.shiftsUsed === 0,
-    );
+    this.updateContextWhisper(chapter, state, progress);
+  }
 
-    const shiftBtn = document.getElementById('btn-shift')!;
-    shiftBtn.classList.toggle('ortho-cyan', state.isOrtho && spec === 'cyan');
-    shiftBtn.classList.toggle('ortho-amber', state.isOrtho && spec === 'amber');
-    document.getElementById('shift-btn-title')!.textContent = state.isOrtho
-      ? 'RELEASE TO PERSPECTIVE'
-      : 'SHIFT PROJECTION';
-
-    const curTile = resolveTiles(chapter, state).find((t) => t.id === state.playerTileId);
-    const actBtn = document.getElementById('btn-interact')!;
-    if (curTile?.kind === 'prism') {
-      actBtn.textContent = 'REFRACT PRISM [F]';
-      actBtn.classList.remove('hidden');
-    } else if (curTile?.kind === 'lever') {
-      actBtn.textContent = 'CRANK GEAR [F]';
-      actBtn.classList.remove('hidden');
+  toggleDrawer(currentIdx: number, progress: ExpeditionProgress) {
+    if (this.drawerOpen) {
+      this.closeDrawer();
     } else {
-      actBtn.classList.add('hidden');
+      this.openDrawer(currentIdx, progress);
     }
   }
 

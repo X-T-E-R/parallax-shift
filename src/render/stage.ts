@@ -25,6 +25,17 @@ import {
 } from './celestialFx';
 import { CourierActors } from './courier';
 import { rebuildStageOverlays } from './overlays';
+import {
+  createFovealSignifierRig,
+  type FovealSignifierRig,
+  type FovealTelemetry,
+} from './fovealSignifiers';
+
+export type PickedWorldTarget =
+  | { kind: 'interact'; tileId: string }
+  | { kind: 'seam' }
+  | { kind: 'tile'; tileId: string }
+  | null;
 
 const PRISM_CYAN_COL = new THREE.Color('#bfeef7');
 const PRISM_CYAN_EMI = new THREE.Color('#1d8fa8');
@@ -52,11 +63,13 @@ export class DioramaStage {
   private readonly ghostOverlay = new THREE.Group();
   private readonly laserGroup = new THREE.Group();
   private readonly hoverRing: THREE.Mesh;
+  private readonly fovealRig: FovealSignifierRig;
 
   private plinthGroup: THREE.Group | null = null;
   private meridianHint: MeridianHintRig | null = null;
   private grandArmillary: GrandArmillaryRig | null = null;
   private hintSightline: Sightline | null = null;
+  private hoveredTileId: string | null = null;
   private chapter!: ChapterDef;
   private state!: GameState;
   private tileGroups = new Map<string, THREE.Group>();
@@ -70,7 +83,19 @@ export class DioramaStage {
   private cloudVeil = 0;
   private weldFlash = 0;
   private claspAngle = 0;
+  private hitstopRemaining = 0;
+  private hitstopTotal = 0.12;
+  private hitstopPhase = 0;
+  private hitstopIntensity = 1;
   private time = 0;
+  fovealTelemetry: FovealTelemetry = {
+    hasValidSeam: false,
+    seamCount: 0,
+    approach: 0,
+    lockStrength: 0,
+    locked: false,
+    primarySeamWorld: null,
+  };
 
   constructor(canvas: HTMLCanvasElement, rigCallbacks: CameraRigCallbacks) {
     this.renderer = new THREE.WebGLRenderer({
@@ -110,7 +135,16 @@ export class DioramaStage {
     const sc = this.sun.shadow.camera;
     sc.left = -13; sc.right = 13; sc.top = 13; sc.bottom = -13; sc.near = 1; sc.far = 40;
     this.sun.shadow.bias = -0.0005;
-    this.stageAnchor.add(this.root, this.weldOverlay, this.ghostOverlay, this.laserGroup);
+    this.fovealRig = createFovealSignifierRig(this.palette);
+    this.stageAnchor.add(
+      this.root,
+      this.weldOverlay,
+      this.ghostOverlay,
+      this.laserGroup,
+      this.fovealRig.visualGroup,
+      this.fovealRig.seamHitGroup,
+      this.fovealRig.interactHitGroup,
+    );
     this.scene.add(this.sun, this.sun.target, this.stageAnchor);
 
     this.actors = new CourierActors(this.palette);
@@ -154,12 +188,38 @@ export class DioramaStage {
     return this.altitude;
   }
 
+  get hitstopMs(): number {
+    return Math.round(this.hitstopRemaining * 1000);
+  }
+
+  /**
+   * 120ms ContactHitstop: freezes focal camera dolly & prop motion on decisive commits
+   * with axis-aligned decaying horological detent micro-jitter before releasing motion.
+   */
+  triggerHitstop(durationSec = 0.12, intensity = 1) {
+    this.hitstopTotal = Math.max(0.04, durationSec);
+    this.hitstopRemaining = durationSec;
+    this.hitstopPhase = 0;
+    this.hitstopIntensity = intensity;
+  }
+
+  projectWorldToScreen(worldPos: readonly [number, number, number]): [number, number] {
+    const v = new THREE.Vector3(
+      worldPos[0] + this.stageAnchor.position.x,
+      worldPos[1] + this.stageAnchor.position.y,
+      worldPos[2] + this.stageAnchor.position.z,
+    );
+    v.applyMatrix4(this.rig.camera.matrixWorldInverse).applyMatrix4(this.rig.camera.projectionMatrix);
+    return [((v.x + 1) * 0.5) * window.innerWidth, ((-v.y + 1) * 0.5) * window.innerHeight];
+  }
+
   setMeridianHint(sightline: Sightline | null) {
     this.hintSightline = sightline;
   }
 
   setTransitionPose(liftY: number, cloudVeil: number, altitudeOverride?: number) {
-    this.stageAnchor.position.y = liftY;
+    this.stageAnchor.position.set(0, liftY, 0);
+    this.hitstopRemaining = 0;
     this.cloudVeil = cloudVeil;
     if (altitudeOverride !== undefined) {
       this.altitude = altitudeOverride;
@@ -173,10 +233,13 @@ export class DioramaStage {
     this.tileGroups.clear();
     this.emitterGroups.clear();
     this.turntableGroups.clear();
+    this.fovealRig.clearProps();
     this.hintSightline = null;
+    this.hoveredTileId = null;
     this.grandArmillary = null;
+    this.hitstopRemaining = 0;
     if (!preserveAscent) {
-      this.stageAnchor.position.y = 0;
+      this.stageAnchor.position.set(0, 0, 0);
       this.cloudVeil = 0;
     }
     this.targetAltitude = chapterAltitude(chapter.index);
@@ -234,6 +297,7 @@ export class DioramaStage {
         mesh.position.set(t.pos[0], t.pos[1], t.pos[2]);
         this.root.add(mesh);
       }
+      this.fovealRig.attachInteractSignifier(t, mesh);
       this.tileGroups.set(t.id, mesh);
     }
 
@@ -277,6 +341,9 @@ export class DioramaStage {
     const tPos = tTile ? this.actorWorldPos(tTile) : null;
 
     if (instant) {
+      this.hitstopRemaining = 0;
+      this.stageAnchor.position.x = 0;
+      this.stageAnchor.position.z = 0;
       this.actors.placeInstant(pPos, tPos, this.rig.theta);
       this.specMix = activeSpectrum(state) === 'cyan' ? 1 : 0;
       this.prismPolMix = state.prismInverted ? 1 : 0;
@@ -288,8 +355,8 @@ export class DioramaStage {
       }
     }
 
-    const previewS = this.rig.alignmentPreview().sightline;
-    this.lastPreviewSightline = previewS;
+    const align = this.rig.alignmentPreview();
+    this.lastPreviewSightline = align.sightline;
     rebuildStageOverlays(
       this.weldOverlay,
       this.ghostOverlay,
@@ -298,39 +365,118 @@ export class DioramaStage {
       chapter,
       state,
       resolved,
-      previewS,
+      align.sightline,
+    );
+    this.stageAnchor.updateMatrixWorld(true);
+    this.fovealTelemetry = this.fovealRig.update(
+      0,
+      this.time,
+      chapter,
+      state,
+      resolved,
+      this.rig.theta,
+      align.strength,
+      this.hoveredTileId,
     );
   }
 
-  pickTile(clientX: number, clientY: number): string | null {
-    const ray = this.rig.screenToRay((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
-    const hits = new THREE.Raycaster(ray.origin, ray.direction).intersectObjects(this.root.children, true);
-    return (hits.find((h) => h.object.userData.tileId)?.object.userData.tileId as string | undefined) ?? null;
+  pickWorldTarget(clientX: number, clientY: number): PickedWorldTarget {
+    this.stageAnchor.updateMatrixWorld(true);
+    const ray = this.rig.screenToRay(
+      (clientX / window.innerWidth) * 2 - 1,
+      -(clientY / window.innerHeight) * 2 + 1,
+    );
+    const rc = new THREE.Raycaster(ray.origin, ray.direction);
+
+    // 1. Direct 3D Prism & Clockwork Lever hit spheres / tagged prop parts
+    const propHits = rc.intersectObjects(this.fovealRig.interactHitGroup.children, true);
+    if (propHits.length > 0 && propHits[0].object.userData.interactTileId) {
+      return { kind: 'interact', tileId: propHits[0].object.userData.interactTileId as string };
+    }
+
+    const rootHits = rc.intersectObjects(this.root.children, true);
+    const interactPartHit = rootHits.find((h) => h.object.userData.interactTileId);
+    if (interactPartHit) {
+      return { kind: 'interact', tileId: interactPartHit.object.userData.interactTileId as string };
+    }
+    const tileHit = rootHits.find((h) => h.object.userData.tileId);
+
+    // 2. Direct 3D Severed Seam Halo / Gap capsule (CH.00 ActionTitleBreaker & aligned gap SHIFT)
+    if (!this.state.isOrtho && this.fovealRig.seamHitGroup.visible) {
+      const seamHits = rc.intersectObjects(this.fovealRig.seamHitGroup.children, true);
+      const seamHit = seamHits.find((h) => h.object.userData.seamAction === 'shift');
+      if (seamHit) {
+        if (this.chapter.index === 0 || !tileHit || seamHit.distance <= tileHit.distance + 0.35) {
+          return { kind: 'seam' };
+        }
+      }
+      if (
+        this.chapter.index === 0 &&
+        tileHit &&
+        (tileHit.object.userData.tileId === 'c0_s2' || tileHit.object.userData.tileId === 'c0_e0')
+      ) {
+        return { kind: 'seam' };
+      }
+    }
+
+    if (tileHit) {
+      return { kind: 'tile', tileId: tileHit.object.userData.tileId as string };
+    }
+    return null;
   }
 
-  updateHover(tileId: string | null) {
+  updateHoverTarget(target: PickedWorldTarget) {
     const mat = this.hoverRing.material as THREE.MeshBasicMaterial;
-    if (!tileId || !this.chapter || !this.state) {
+    const canvas = this.renderer.domElement;
+    if (!target || !this.chapter || !this.state) {
+      this.hoveredTileId = null;
+      mat.opacity = 0;
+      canvas.style.cursor = this.rig.orbitLocked ? 'default' : 'grab';
+      return;
+    }
+    canvas.style.cursor = 'pointer';
+    if (target.kind === 'seam') {
+      this.hoveredTileId = null;
       mat.opacity = 0;
       return;
     }
-    const tile = resolveTiles(this.chapter, this.state).find((t) => t.id === tileId);
-    if (!tile) { mat.opacity = 0; return; }
+    this.hoveredTileId = target.tileId;
+    const tile = resolveTiles(this.chapter, this.state).find((t) => t.id === target.tileId);
+    if (!tile) {
+      mat.opacity = 0;
+      return;
+    }
     this.hoverRing.position.set(tile.pos[0], tile.pos[1] + 0.014, tile.pos[2]);
-    mat.opacity = 0.72;
+    mat.opacity = target.kind === 'interact' ? 0.9 : 0.72;
   }
 
   stepFrame(dt: number) {
     this.time += dt;
-    this.rig.update(dt);
+    let motionDt = dt;
+    if (this.hitstopRemaining > 0) {
+      this.hitstopRemaining = Math.max(0, this.hitstopRemaining - dt);
+      this.hitstopPhase += dt;
+      const u = this.hitstopRemaining / this.hitstopTotal;
+      const jitter = Math.sin(this.hitstopPhase * 62) * 0.034 * u * u * this.hitstopIntensity;
+      this.stageAnchor.position.x = Math.cos(this.rig.theta) * jitter;
+      this.stageAnchor.position.z = -Math.sin(this.rig.theta) * jitter;
+      if (this.hitstopRemaining === 0) {
+        this.stageAnchor.position.x = 0;
+        this.stageAnchor.position.z = 0;
+      }
+      motionDt = 0;
+    }
+
+    this.rig.update(motionDt);
     const spec = activeSpectrum(this.state);
     this.specMix += ((spec === 'cyan' ? 1 : 0) - this.specMix) * Math.min(1, dt * 6.5);
     this.prismPolMix += ((this.state.prismInverted ? 1 : 0) - this.prismPolMix) * Math.min(1, dt * 7);
     this.altitude += (this.targetAltitude - this.altitude) * Math.min(1, dt * 3.8);
     this.weldFlash = Math.max(0, this.weldFlash - dt * 2.4);
-    this.claspAngle *= Math.max(0, 1 - dt * 12);
+    this.claspAngle *= Math.max(0, 1 - motionDt * 12);
 
     const align = this.rig.alignmentPreview();
+    const resolved = resolveTiles(this.chapter, this.state);
     if (!this.state.isOrtho && align.sightline !== this.lastPreviewSightline) {
       this.lastPreviewSightline = align.sightline;
       rebuildStageOverlays(
@@ -340,10 +486,21 @@ export class DioramaStage {
         this.palette,
         this.chapter,
         this.state,
-        resolveTiles(this.chapter, this.state),
+        resolved,
         align.sightline,
       );
     }
+
+    this.fovealTelemetry = this.fovealRig.update(
+      motionDt,
+      this.time,
+      this.chapter,
+      this.state,
+      resolved,
+      this.rig.theta,
+      align.strength,
+      this.hoveredTileId,
+    );
 
     this.sky.update(
       this.time,
@@ -394,20 +551,20 @@ export class DioramaStage {
       if (slow) {
         if (this.state.isOrtho) {
           const notch = Math.round(slow.rotation.y / (Math.PI / 4)) * (Math.PI / 4);
-          slow.rotation.y += (notch - slow.rotation.y) * Math.min(1, dt * 9);
+          slow.rotation.y += (notch - slow.rotation.y) * Math.min(1, motionDt * 9);
         } else {
-          slow.rotation.y += dt * 0.24;
+          slow.rotation.y += motionDt * 0.24;
         }
       }
       if (arm) {
         const speed = 1 - this.rig.orthoBlend * 0.92;
-        arm.rotation.z += dt * 0.19 * speed;
+        arm.rotation.z += motionDt * 0.19 * speed;
         arm.rotation.x = Math.PI * 0.44 + Math.sin(this.time * 0.7) * 0.06 * speed;
       }
     }
 
     for (const [, entry] of this.turntableGroups) {
-      entry.group.rotation.y += (entry.targetRot - entry.group.rotation.y) * Math.min(1, dt * 11);
+      entry.group.rotation.y += (entry.targetRot - entry.group.rotation.y) * Math.min(1, motionDt * 11);
     }
 
     for (const [id, grp] of this.tileGroups) {
@@ -467,22 +624,22 @@ export class DioramaStage {
       }
     }
 
-    const eclipsed = eclipsedEmitterIds(this.chapter, this.state, resolveTiles(this.chapter, this.state));
+    const eclipsed = eclipsedEmitterIds(this.chapter, this.state, resolved);
     for (const [id, grp] of this.emitterGroups) {
       const isEc = eclipsed.has(id);
       const orb = grp.getObjectByName('eyeOrb');
       if (orb) {
         const pulse = isEc ? 0.84 : 1 + Math.sin(this.time * 4.2) * 0.08;
         orb.scale.setScalar(pulse);
-        orb.rotation.y += dt * (isEc ? 0.4 : 1.6);
+        orb.rotation.y += motionDt * (isEc ? 0.4 : 1.6);
       }
       const g1 = grp.getObjectByName('spin');
       const g2 = grp.getObjectByName('spin2');
-      if (g1) g1.rotation.z += dt * (isEc ? 0.35 : 1.25);
-      if (g2) g2.rotation.y -= dt * (isEc ? 0.3 : 1.05);
+      if (g1) g1.rotation.z += motionDt * (isEc ? 0.35 : 1.25);
+      if (g2) g2.rotation.y -= motionDt * (isEc ? 0.3 : 1.05);
     }
 
-    this.actors.update(dt, this.time, this.rig.theta, this.state.stepsTaken);
+    this.actors.update(motionDt, this.time, this.rig.theta, this.state.stepsTaken);
 
     this.composer.render();
   }

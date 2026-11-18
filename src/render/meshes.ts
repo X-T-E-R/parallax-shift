@@ -200,6 +200,8 @@ export function buildTileMesh(
     // Low flush hexagonal brass dais so Courier stands cleanly on top while crystal levitates overhead!
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.41, 0.024, 6), p.brass);
     base.position.y = 0.012;
+    base.userData.tileId = tile.id;
+    base.userData.interactTileId = tile.id;
     g.add(base);
 
     const prismAssembly = new THREE.Group();
@@ -207,31 +209,45 @@ export function buildTileMesh(
     prismAssembly.position.y = 0.5;
     const cradle = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.022, 8, 24), p.brass);
     cradle.name = 'spin';
+    cradle.userData.tileId = tile.id;
+    cradle.userData.interactTileId = tile.id;
     const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), p.prism);
     crystal.scale.set(0.86, 1.35, 0.86);
     crystal.name = 'bobSpin';
     crystal.userData.tileId = tile.id;
+    crystal.userData.interactTileId = tile.id;
     const inner = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), p.prismCore);
     inner.name = 'prismInner';
+    inner.userData.tileId = tile.id;
+    inner.userData.interactTileId = tile.id;
     prismAssembly.add(cradle, crystal, inner);
     g.add(prismAssembly);
   } else if (tile.kind === 'lever') {
     // Side-mounted cantilevered crank pedestal so Courier stands beside the wheel with 0 overlap!
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.24), p.stoneTrim);
     shelf.position.set(0, -0.04, -0.44);
+    shelf.userData.tileId = tile.id;
+    shelf.userData.interactTileId = tile.id;
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.1, 0.4, 12), p.darkBronze);
     post.position.set(0, 0.2, -0.39);
+    post.userData.tileId = tile.id;
+    post.userData.interactTileId = tile.id;
     const wheelGrp = new THREE.Group();
     wheelGrp.position.set(0, 0.42, -0.37);
     wheelGrp.name = 'leverWheel';
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.035, 8, 24), p.brass);
-    rim.userData.tileId = tile.id;
     const spokeA = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.028, 0.028), p.brass);
     const spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.4, 0.028), p.brass);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.13, 8), p.porcelain);
+    const hubCap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 8), p.kintsugiGold);
+    hubCap.rotation.x = Math.PI / 2;
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.14, 8), p.porcelain);
     handle.rotation.x = Math.PI / 2;
     handle.position.set(0, 0.2, 0.065);
-    wheelGrp.add(rim, spokeA, spokeB, handle);
+    for (const part of [rim, spokeA, spokeB, hubCap, handle]) {
+      part.userData.tileId = tile.id;
+      part.userData.interactTileId = tile.id;
+    }
+    wheelGrp.add(rim, spokeA, spokeB, hubCap, handle);
     g.add(shelf, post, wheelGrp);
   } else if (tile.kind === 'lattice_gate') {
     const frameGrp = new THREE.Group();

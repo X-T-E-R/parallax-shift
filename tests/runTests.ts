@@ -11,10 +11,13 @@ import {
   computeArmillaryMilestones,
   computeLedgerSummary,
   createExpeditionProgress,
+  evaluateNearPar,
   isChapterUnlocked,
+  isCinemaBeatActive,
   isSpectrumBadgeVisible,
   recordChapterClear,
   resetHintStage,
+  retireOnboardingCue,
   setJudgeMode,
 } from '../src/core/expeditionArc';
 import { computeWeldsForSightline } from '../src/core/topology';
@@ -35,7 +38,7 @@ function walkFiles(dir: string, exts: string[], out: string[] = []): string[] {
   return out;
 }
 
-console.log('=== PARALLAX SHIFT · R4 Automated Verification Suite ===\n');
+console.log('=== PARALLAX SHIFT · R5 Grand-Prize Automated Verification Suite ===\n');
 
 // 0. R4 Act 0 Playable Title (CHAPTER_0) & Expedition Arc State Machine Verification
 {
@@ -107,7 +110,31 @@ console.log('=== PARALLAX SHIFT · R4 Automated Verification Suite ===\n');
   assert.equal(isChapterUnlocked(judgeProg, 8), true);
   assert.equal(isSpectrumBadgeVisible(judgeProg, 1), true);
 
-  console.log('  PASS  CH.00 Playable Title (5-stone 1-Shift span) & ExpeditionArc state machine verified');
+  // R5 SelfDestructCue, NearParFeedback & CinemaZoomGate pure state predicates
+  let freshProg = createExpeditionProgress(false);
+  assert.equal(freshProg.onboardingCueRetired, false, 'Cold virgin boot keeps CH.01 onboarding whisper active');
+  freshProg = retireOnboardingCue(freshProg);
+  assert.equal(freshProg.onboardingCueRetired, true, 'SelfDestructCue permanently retires after first valid shift');
+  assert.equal(createExpeditionProgress(true).onboardingCueRetired, true, 'Judge URL skips onboarding whisper');
+
+  const exactPar = evaluateNearPar(CHAPTERS[0], 1);
+  assert.equal(exactPar.rank, 'S');
+  assert.equal(exactPar.deltaOverPar, 0);
+  assert.equal(exactPar.isNearPar, false);
+  assert.ok(exactPar.ribbonLabel.includes('S SEAL (1 Shift)'));
+
+  const nearPar = evaluateNearPar(CHAPTERS[1], 3); // CH.02 Par S=2, shiftsUsed=3 -> +1 Shift
+  assert.equal(nearPar.rank, 'A');
+  assert.equal(nearPar.deltaOverPar, 1);
+  assert.equal(nearPar.isNearPar, true);
+  assert.ok(nearPar.ribbonLabel.includes('+1 Shift'), `Expected +1 Shift near-par delta, got: ${nearPar.ribbonLabel}`);
+
+  assert.equal(isCinemaBeatActive('exploring', false, false), false);
+  assert.equal(isCinemaBeatActive('exploring', true, false), true, '0.24s lantern ignition enables CinemaZoomGate');
+  assert.equal(isCinemaBeatActive('tower_ascending', false, false), true, '1.1s cloud ascent enables CinemaZoomGate');
+  assert.equal(isCinemaBeatActive('exploring', false, true), true, 'CH.08 3-ring climax enables CinemaZoomGate');
+
+  console.log('  PASS  CH.00 ActionTitleBreaker, SelfDestructCue, NearPar & CinemaZoomGate predicates verified');
 }
 
 // 1. Deterministic solvability, strict S-rank optimal Shift lock & real beamTiles check across all 8 chapters

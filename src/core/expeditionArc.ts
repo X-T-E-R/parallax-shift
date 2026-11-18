@@ -17,6 +17,16 @@ export interface ExpeditionProgress {
   maxUnlockedChapter: number;
   bestShifts: Record<number, number>;
   hintStage: HintStage;
+  onboardingCueRetired: boolean;
+}
+
+export interface NearParFeedback {
+  rank: MedalRank;
+  par: number;
+  shiftsUsed: number;
+  deltaOverPar: number;
+  isNearPar: boolean;
+  ribbonLabel: string;
 }
 
 export interface LedgerChapterRow {
@@ -41,6 +51,7 @@ export function createExpeditionProgress(
   judgeFromUrl: boolean,
   savedBest: Record<number, number> = {},
   savedMaxUnlocked = 1,
+  savedCueRetired = false,
 ): ExpeditionProgress {
   let highestCleared = 0;
   for (const key of Object.keys(savedBest)) {
@@ -57,7 +68,40 @@ export function createExpeditionProgress(
     maxUnlockedChapter,
     bestShifts: { ...savedBest },
     hintStage: 0,
+    onboardingCueRetired: judgeFromUrl || savedCueRetired || highestCleared >= 1,
   };
+}
+
+export function retireOnboardingCue(progress: ExpeditionProgress): ExpeditionProgress {
+  if (progress.onboardingCueRetired) return progress;
+  return { ...progress, onboardingCueRetired: true };
+}
+
+export function evaluateNearPar(chapter: ChapterDef, shiftsUsed: number): NearParFeedback {
+  const par = chapter.parShifts[0];
+  const rank = rankForShifts(shiftsUsed, chapter.parShifts);
+  const deltaOverPar = Math.max(0, shiftsUsed - par);
+  const isNearPar = deltaOverPar > 0 && deltaOverPar <= 2;
+  const ribbonLabel =
+    deltaOverPar === 0
+      ? `${chapter.code} HARMONIZED · ${rank} SEAL (${shiftsUsed} Shift${shiftsUsed === 1 ? '' : 's'})`
+      : `${chapter.code} HARMONIZED · ${rank} SEAL (+${deltaOverPar} Shift${deltaOverPar === 1 ? '' : 's'})`;
+  return {
+    rank,
+    par,
+    shiftsUsed,
+    deltaOverPar,
+    isNearPar,
+    ribbonLabel,
+  };
+}
+
+export function isCinemaBeatActive(
+  flowState: ShiftFlowState,
+  hasPendingClearBeat: boolean,
+  hasPendingFinaleClimax: boolean,
+): boolean {
+  return flowState === 'tower_ascending' || hasPendingClearBeat || hasPendingFinaleClimax;
 }
 
 export function isChapterUnlocked(progress: ExpeditionProgress, chapterIndex: number): boolean {

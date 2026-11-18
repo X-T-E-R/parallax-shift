@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -13,60 +13,52 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%23c89132' stroke-width='5'/%3E%3Cpolygon points='32,10 46,32 32,54 18,32' fill='%2325b8cf'/%3E%3C/svg%3E"
     />
   </head>
-  <body>
+  <body data-cinema="false">
     <canvas id="stage" aria-label="3D Clockwork Diorama Viewport"></canvas>
 
-    <!-- Act 0 Playable Title Plaque (left 1/3 airy typography; right 2/3 is live CHAPTER_0 severed bridge) -->
-    <section id="title-overlay" class="parchment-card title-panel">
-      <div class="eyebrow">GITHUB GAME OFF 2026 · THEME: SHIFT</div>
-      <h1 class="brand-title">PARALLAX<br />SHIFT</h1>
-      <p class="brand-sub">
-        Fold depth into solid stone across an ascending clockwork astrolabe tower.
-      </p>
+    <!-- Act 0 Borderless ActionTitleBreaker (zero card box; floats directly in negative twilight sky) -->
+    <section id="title-overlay" class="title-panel">
+      <div class="eyebrow sky-glyph">GITHUB GAME OFF 2026 · SHIFT</div>
+      <h1 class="brand-title sky-glyph">PARALLAX<br />SHIFT</h1>
       <button id="btn-title-flatten" class="title-breath-prompt" type="button">
-        <span class="prompt-diamond" aria-hidden="true"></span>
-        <span>Press [SPACE] or Right-Click to Flatten Depth</span>
+        <svg class="prompt-diamond" viewBox="0 0 12 12" aria-hidden="true">
+          <polygon points="6,0 12,6 6,12 0,6" fill="currentColor" />
+        </svg>
+        <span>按 [SPACE] 或轻点断桥压平视差</span>
       </button>
       <div class="title-footer-row">
-        <button id="btn-open-chapters-title" class="title-subtle-link" type="button">
-          Chapter Archive / Judge
-        </button>
-        <button id="btn-sound-title" class="title-subtle-link" type="button">
-          Sound On
+        <button id="btn-open-chapters-title" class="glyph-btn subtle-link" type="button">
+          星图 / 评委 [J]
         </button>
       </div>
     </section>
 
-    <!-- Live Peripheral HUD -->
-    <header id="hud-top" class="hud-top hidden">
-      <div class="parchment-card hud-chapter">
+    <!-- Zero-Panel Peripheral Sky Whisper HUD (0 rectangular backing boxes; suppressed by CinemaZoomGate) -->
+    <header id="hud-top" class="hud-top cinema-edge hidden">
+      <div class="hud-chapter">
         <div class="hud-row">
-          <button id="btn-drawer" class="chip-btn" type="button">CHAPTERS</button>
-          <span id="hud-code" class="chapter-code">CH.01</span>
-          <h2 id="hud-title" class="chapter-name">The Broken Viaduct</h2>
+          <span id="hud-code" class="chapter-code sky-glyph">CH.01</span>
+          <h2 id="hud-title" class="chapter-name sky-glyph">The Broken Viaduct</h2>
         </div>
-        <p id="hud-subtitle" class="chapter-sub">Orbit until both severed piers meet, then flatten depth.</p>
-        <p id="hud-toast" class="chapter-toast"></p>
+        <p id="hud-toast" class="chapter-toast sky-glyph"></p>
       </div>
 
       <div class="hud-right-stack">
-        <div class="parchment-card hud-telemetry">
-          <div class="phase-readout">
-            <span id="badge-proj" class="state-pill">PERSPECTIVE</span>
-            <span id="badge-spec" class="state-pill amber hidden">AMBER MATTER</span>
-            <span id="badge-shifts" class="shifts-count">SHIFTS 0 · PAR 1</span>
-          </div>
-          <div class="tool-row">
-            <button id="btn-hint" class="chip-btn" type="button" title="Two-Stage Sightline Clue (H)">HINT [H]</button>
-            <button id="btn-undo" class="chip-btn" type="button" title="Undo Step (Z)">UNDO [Z]</button>
-            <button id="btn-reset" class="chip-btn" type="button" title="Restart Chapter (R)">RESET [R]</button>
-            <button id="btn-sound" class="chip-btn" type="button">SOUND ON</button>
-            <button id="btn-judge-top" class="chip-btn judge-chip" type="button" title="Toggle Judge Unlock All">JUDGE</button>
-          </div>
+        <div class="hud-telemetry">
+          <span id="badge-proj" class="state-glyph sky-glyph">PERSPECTIVE</span>
+          <span id="badge-spec" class="state-glyph amber sky-glyph hidden">AMBER MATTER</span>
+          <span id="badge-shifts" class="shifts-count sky-glyph">0 / 1 SHIFT</span>
+          <button
+            id="btn-drawer"
+            class="glyph-btn judge-toggle"
+            type="button"
+            title="Toggle Star Chart & Judge Archive [J]"
+          >
+            星图 / 评委 [J]
+          </button>
         </div>
 
-        <!-- Non-blocking Gilded Ascent Ribbon (replaces full-screen clear modal on CH.01-07) -->
-        <div id="ascent-ribbon" class="ascent-ribbon" aria-live="polite">
+        <div id="ascent-ribbon" class="ascent-ribbon sky-glyph" aria-live="polite">
           <svg class="ribbon-star" viewBox="0 0 24 24" aria-hidden="true">
             <polygon
               points="12,1 14.8,9.2 23,12 14.8,14.8 12,23 9.2,14.8 1,12 9.2,9.2"
@@ -78,42 +70,36 @@
       </div>
     </header>
 
-    <!-- Bottom Floating Astrolabe Bar -->
-    <footer id="hud-bottom" class="hud-bottom hidden">
-      <div class="parchment-card astrolabe-bar">
-        <div id="orbit-cluster" class="orbit-cluster">
-          <button id="btn-orbit-prev" class="chip-btn" type="button" title="Orbit Counter-Clockwise (Q)">[Q] ORBIT</button>
-          <div class="sightline-box">
-            <span id="sightline-dot" class="align-dot"></span>
-            <span id="sightline-label" class="sightline-text">NE · 135°</span>
-          </div>
-          <button id="btn-orbit-next" class="chip-btn" type="button" title="Orbit Clockwise (E)">ORBIT [E]</button>
-        </div>
-
-        <button id="btn-shift" class="btn-brass shift-main" type="button">
-          <span id="shift-btn-title" class="shift-main-label">SHIFT PROJECTION</span>
-          <span class="shift-sub-keys">SPACE / RIGHT-CLICK</span>
-        </button>
-
-        <button id="btn-interact" class="btn-brass interact-btn hidden" type="button">
-          ACTIVATE [F]
-        </button>
+    <!-- Zero-Panel Bottom Contextual Whisper & Instant Rewind Corner Glyphs -->
+    <footer id="hud-bottom" class="hud-bottom cinema-edge hidden">
+      <div id="context-cue" class="context-cue sky-glyph" aria-live="polite"></div>
+      <div class="corner-glyph-pair">
+        <button id="btn-undo" class="glyph-btn" type="button" title="Instant Undo [Z]">[Z] 撤回</button>
+        <button id="btn-reset" class="glyph-btn" type="button" title="Instant Reset [R]">[R] 重置</button>
       </div>
     </footer>
 
-    <!-- Slide-Over Chapter Archive & Judge Backdoor Drawer -->
+    <!-- Folded Star Chart & Judge Inspector Drawer ([J] / ?judge=1) -->
     <aside id="chapter-drawer" class="drawer-backdrop hidden">
       <div class="parchment-card drawer-panel">
         <div class="drawer-header">
           <div>
-            <div class="eyebrow">ASTROLABE EXPEDITION</div>
-            <h3 class="drawer-title">Chapter Archive</h3>
+            <div class="eyebrow ink-eyebrow">ASTROLABE EXPEDITION</div>
+            <h3 class="drawer-title">星图 · Chapter Archive</h3>
           </div>
-          <button id="btn-drawer-close" class="chip-btn" type="button">CLOSE</button>
+          <button id="btn-drawer-close" class="chip-btn" type="button">CLOSE [ESC]</button>
         </div>
         <button id="btn-judge-drawer" class="judge-banner-btn" type="button">
           JUDGE MODE: UNLOCK ALL 8 CHAPTERS
         </button>
+        <div class="drawer-tools">
+          <button id="btn-hint" class="chip-btn" type="button" title="Two-Stage Sightline Clue (H)">
+            HINT [H]
+          </button>
+          <button id="btn-sound" class="chip-btn" type="button" title="Toggle Audio (M)">
+            SOUND ON [M]
+          </button>
+        </div>
         <div id="chapter-list" class="chapter-list"></div>
       </div>
     </aside>
@@ -121,13 +107,25 @@
     <!-- CH.08 Grand Horologist Ledger (Finale Receipt & Credits) -->
     <section id="finale-modal" class="modal-backdrop hidden">
       <div class="parchment-card finale-card">
-        <div class="eyebrow">EXPEDITION COMPLETE · THREE ARMILLARY RINGS IGNITED</div>
+        <div class="eyebrow ink-eyebrow">EXPEDITION COMPLETE · THREE ARMILLARY RINGS IGNITED</div>
         <h2 class="finale-title">Grand Horologist Ledger</h2>
         <div class="honorific-crest">
           <svg class="crest-svg" viewBox="0 0 32 32" aria-hidden="true">
             <circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="1.8" />
-            <ellipse cx="16" cy="16" rx="13" ry="5.5" fill="none" stroke="currentColor" stroke-width="1.4" transform="rotate(-28 16 16)" />
-            <polygon points="16,5 18.4,13.6 27,16 18.4,18.4 16,27 13.6,18.4 5,16 13.6,13.6" fill="currentColor" />
+            <ellipse
+              cx="16"
+              cy="16"
+              rx="13"
+              ry="5.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              transform="rotate(-28 16 16)"
+            />
+            <polygon
+              points="16,5 18.4,13.6 27,16 18.4,18.4 16,27 13.6,18.4 5,16 13.6,13.6"
+              fill="currentColor"
+            />
           </svg>
           <span id="finale-honorific">SOVEREIGN GRAND HOROLOGIST</span>
         </div>
