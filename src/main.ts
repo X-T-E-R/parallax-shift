@@ -5,14 +5,17 @@ import '@fontsource/readex-pro/600.css';
 import '@fontsource/readex-pro/700.css';
 import './style.css';
 
+import * as THREE from 'three';
 import { CHAPTER_0, CHAPTERS } from './core/chaptersB';
 import {
+  SIGHTLINE_THETA,
   activeSpectrum,
   type ActionOutcome,
   type ChapterDef,
   type GameState,
   type Sightline,
 } from './core/types';
+import { clamp01, cubicInOut, cubicOut } from './core/easing';
 import {
   advanceHintStage,
   chapterAltitude,
@@ -37,7 +40,8 @@ import {
   tryStep,
 } from './core/actions';
 import { applySolverAction, findNextHintSightline, solveChapter } from './core/solver';
-import { DioramaStage } from './render/stage';
+import { DioramaStage, type IntroChoreographyParams } from './render/stage';
+import { ISO_PHI, SHIFT_MORPH_SEC, computeChapterFraming } from './render/camera';
 import { rebuildStageOverlays } from './render/overlays';
 import { HorologyAudio } from './audio/synth';
 import { HudController } from './ui/hud';
@@ -45,7 +49,19 @@ import { bindGameInputs } from './ui/input';
 
 const STORAGE_KEY_V2 = 'parallax_shift_expedition_v2';
 const LEGACY_BEST_KEY = 'parallax_shift_best_v1';
-const ASCENT_DURATION = 1.65;
+
+// R8 Monument Valley Serene S-Curve Pacing Constants
+const COLD_OPEN_TOTAL_SEC = 4.2;
+const COLD_OPEN_FAST_SETTLE_SEC = 0.6;
+const WALK_STEP_SEC = 0.44;
+const WELD_CHIME_HOLD_SEC = 0.38;
+const PROLOGUE_FLATTEN_WAIT_SEC = WELD_CHIME_HOLD_SEC + SHIFT_MORPH_SEC + 0.05;
+const LANTERN_HOLD_SEC = 0.95;
+const ASCENT_DURATION = 2.4;
+const FINALE_CLIMAX_SEC = 1.65;
+// Exact point on the (+1,+1,+1) optical ray connecting c0_s2 (0.5,0,0) and c0_e0 (2.5,2,2)
+// with s = -0.15 so the monument sits vertically centered in the 1920x1080 frame!
+const CH0_SEAM_OPTICAL_CENTER = new THREE.Vector3(0.35, -0.15, -0.15);
 
 const params = new URLSearchParams(window.location.search);
 const judgeFromUrl = params.get('judge') === '1' || params.get('judge') === 'true';
@@ -104,9 +120,31 @@ let walkTimer = 0;
 let autoInteractTileId: string | null = null;
 let prevMilestones: ArmillaryMilestones = [false, false, false];
 
-type ProloguePhase = 'waiting' | 'dolly_wait' | 'auto_walk' | 'beacon_savor' | 'done';
-let prologuePhase: ProloguePhase = judgeFromUrl ? 'done' : 'waiting';
+type ProloguePhase = 'cold_open' | 'waiting' | 'dolly_wait' | 'auto_walk' | 'beacon_savor' | 'done';
+let prologuePhase: ProloguePhase = judgeFromUrl ? 'done' : 'cold_open';
 let prologueTimer = 0;
+
+interface ColdOpenState {
+  active: boolean;
+  elapsed: number;
+  fastSettling: boolean;
+  fastElapsed: number;
+  fastStartElapsed: number;
+  chimePlayed: boolean;
+  chordPlayed: boolean;
+  titleAlpha: number;
+}
+
+const coldOpen: ColdOpenState = {
+  active: !judgeFromUrl,
+  elapsed: 0,
+  fastSettling: false,
+  fastElapsed: 0,
+  fastStartElapsed: 0,
+  chimePlayed: false,
+  chordPlayed: false,
+  titleAlpha: judgeFromUrl ? 1 : 0,
+};
 
 let pendingClearBeat: {
   targetIdx: number;
@@ -139,15 +177,101 @@ function cancelTransitions() {
   pendingClearBeat = null;
   pendingFinaleTimer = null;
   autoInteractTileId = null;
+  if (coldOpen.active) {
+    coldOpen.active = false;
+    coldOpen.fastSettling = false;
+    coldOpen.titleAlpha = 1;
+    stage.applyIntroChoreography(null);
+    hud.setTitleIntroReveal(1);
+  }
   if (ascentState !== null) {
     ascentState = null;
     stage.setTransitionPose(0, 0);
   }
-  if (prologuePhase !== 'waiting' && prologuePhase !== 'done') {
+  if (prologuePhase !== 'waiting' && prologuePhase !== 'cold_open' && prologuePhase !== 'done') {
     prologuePhase = 'done';
   }
   stage.rig.orbitLocked = progress.flowState === 'playable_title';
   syncCinemaGate();
+}
+
+/**
+ * Evaluates & applies the 4.2s real-time 3D Astral Astrolabe cold open at virtual timeline `t`:
+ * - 0.0s–1.4s: Broken ivory stone piers rise out of golden clouds as brass astrolabe rings align.
+ * - 1.2s–2.9s: 1.7s cubicInOut camera crane from broken-gap off-axis angle into exact optical sweet spot
+ *              where the golden weld-seam ring flashes across the perspective chasm.
+ * - 2.9s–4.2s: Camera glides to right-2/3 framing while the 3px stone-brass title plaque dissolves in over 0.95s.
+ */
+function applyColdOpenAtTime(t: number) {
+  const settled = computeChapterFraming(CHAPTER_0, stage.rig.aspect);
+  stage.rig.baseHalfHeight = settled.halfHeight;
+
+  const uA = clamp01(t / 1.38);
+  const liftCurveA = 0.3 * cubicOut(uA) + 0.7 * cubicInOut(uA);
+  const pierAY = -3.4 * (1 - liftCurveA);
+
+  const uB = clamp01((t - 0.14) / 1.3);
+  const liftCurveB = 0.3 * cubicOut(uB) + 0.7 * cubicInOut(uB);
+  const pierBY = -4.5 * (1 - liftCurveB);
+
+  const plinthSpinOffset = -0.95 * (1 - cubicInOut(clamp01(t / 1.55)));
+  const mistOpacity = 0.95 * (1 - cubicInOut(clamp01((t - 1.25) / 1.65)));
+  const cloudVeil = 0.22 * (1 - cubicInOut(clamp01(t / 1.55)));
+
+  const uCrane = cubicInOut(clamp01((t - 1.2) / 1.7));
+  const theta0 = SIGHTLINE_THETA[0] - 0.68;
+  const theta1 = SIGHTLINE_THETA[0];
+  const theta = theta0 + (theta1 - theta0) * uCrane;
+  const phi = ISO_PHI + 0.11 * (1 - uCrane);
+  const zoom = 1.02 + (1.0 - 1.02) * uCrane;
+
+  const uRiseTrack = cubicInOut(clamp01(t / 1.45));
+  const riseCenter = new THREE.Vector3(
+    CH0_SEAM_OPTICAL_CENTER.x + 0.45 * (1 - uCrane),
+    CH0_SEAM_OPTICAL_CENTER.y - 0.55 * (1 - uRiseTrack),
+    CH0_SEAM_OPTICAL_CENTER.z + 0.35 * (1 - uCrane),
+  );
+  const uPan = cubicInOut(clamp01((t - 2.84) / 1.26));
+  const camCenter = new THREE.Vector3().lerpVectors(riseCenter, settled.center, uPan);
+  stage.rig.setCinematicPose(camCenter, theta, phi, zoom);
+
+  const weldFlashBoost =
+    t >= 2.15 && t <= 3.12 ? Math.sin(((t - 2.15) / 0.97) * Math.PI) : 0;
+
+  if (!coldOpen.chimePlayed && t >= 2.42) {
+    coldOpen.chimePlayed = true;
+    audio.opticalIntroChime();
+  }
+
+  const introParams: IntroChoreographyParams = {
+    pierAY,
+    pierBY,
+    plinthSpinOffset,
+    mistOpacity,
+    cloudVeil,
+    weldFlashBoost,
+  };
+  stage.applyIntroChoreography(introParams);
+
+  const titleAlpha = cubicInOut(clamp01((t - 2.9) / 0.95));
+  coldOpen.titleAlpha = titleAlpha;
+  hud.setTitleIntroReveal(titleAlpha);
+}
+
+function triggerColdOpenFastSettle(): boolean {
+  if (!coldOpen.active || prologuePhase !== 'cold_open') return false;
+  audio.unlock();
+  if (!coldOpen.chordPlayed) {
+    coldOpen.chordPlayed = true;
+    audio.astralIntroChord();
+  }
+  if (coldOpen.elapsed >= 2.9) return false;
+  if (!coldOpen.fastSettling) {
+    coldOpen.fastSettling = true;
+    coldOpen.fastElapsed = 0;
+    coldOpen.fastStartElapsed = coldOpen.elapsed;
+  }
+  return true;
 }
 
 function syncAll(instant = false, stepOutcome?: ActionOutcome) {
@@ -252,11 +376,22 @@ function bootPlayableTitle() {
   state = createInitialState(CHAPTER_0);
   undoStack = [];
   walkQueue = [];
-  prologuePhase = 'waiting';
   progress = setFlowState(progress, 'playable_title');
   stage.rig.orbitLocked = true;
   stage.loadChapter(CHAPTER_0, state);
   syncAll(true);
+
+  prologuePhase = 'cold_open';
+  coldOpen.active = true;
+  coldOpen.elapsed = 0;
+  coldOpen.fastSettling = false;
+  coldOpen.fastElapsed = 0;
+  coldOpen.fastStartElapsed = 0;
+  coldOpen.chimePlayed = false;
+  coldOpen.chordPlayed = false;
+  coldOpen.titleAlpha = 0;
+  applyColdOpenAtTime(0);
+  stage.stepFrame(0.001);
 }
 
 function loadChapter(idx: number) {
@@ -299,14 +434,28 @@ function startTowerAscent(targetIdx: number) {
 }
 
 function triggerPlayableTitleFlatten(): boolean {
+  if (coldOpen.active && coldOpen.elapsed < 2.9) {
+    return triggerColdOpenFastSettle();
+  }
+  if (coldOpen.active) {
+    // Finish any remaining fraction of the plaque dissolve cleanly before starting the SHIFT flatten
+    coldOpen.active = false;
+    coldOpen.fastSettling = false;
+    coldOpen.titleAlpha = 1;
+    const settled = computeChapterFraming(CHAPTER_0, stage.rig.aspect);
+    stage.rig.frameChapter(settled.center, settled.halfHeight, state.sightline, true);
+    stage.applyIntroChoreography(null);
+    hud.setTitleIntroReveal(1);
+    prologuePhase = 'waiting';
+  }
   if (prologuePhase !== 'waiting') return false;
   audio.unlock();
   const res = tryShift(CHAPTER_0, state);
   if (!res.ok) return false;
   state = res.state;
   prologuePhase = 'dolly_wait';
-  prologueTimer = 0.8;
-  stage.triggerHitstop(0.16, 1.0);
+  prologueTimer = PROLOGUE_FLATTEN_WAIT_SEC;
+  stage.triggerHitstop(WELD_CHIME_HOLD_SEC, 1.0);
   audio.shift(true, activeSpectrum(state), 1);
   hud.dissolvePlayableTitle();
   syncAll();
@@ -335,7 +484,7 @@ function performShift(): boolean {
   stage.setMeridianHint(null);
   const weldCount = computeWeldsForSightline(chapter, state, state.sightline, state.isOrtho).length;
   if (state.isOrtho && weldCount > 0) {
-    stage.triggerHitstop(0.16, 1.0);
+    stage.triggerHitstop(WELD_CHIME_HOLD_SEC, 1.0);
     if (!progress.onboardingCueRetired) {
       progress = retireOnboardingCue(progress);
       persistProgress();
@@ -408,19 +557,19 @@ function performStep(dx: number, dz: number, allowPrologueAuto = false): boolean
     if (chapter.index === 0) {
       audio.win(false);
       prologuePhase = 'beacon_savor';
-      prologueTimer = 0.58;
+      prologueTimer = LANTERN_HOLD_SEC;
     } else if (chapter.index < CHAPTERS.length) {
       audio.win(false);
       pendingClearBeat = {
         targetIdx: chapterIdx + 1,
-        timer: 0.58,
+        timer: LANTERN_HOLD_SEC,
         clearedChapter: chapter,
         shiftsUsed: state.shiftsUsed,
       };
       syncCinemaGate();
     } else {
       audio.win(true);
-      pendingFinaleTimer = 1.25;
+      pendingFinaleTimer = FINALE_CLIMAX_SEC;
       syncCinemaGate();
     }
   }
@@ -440,7 +589,6 @@ function performInteract(): boolean {
   }
   undoStack.push(prev);
   state = res.state;
-  stage.triggerHitstop(0.12, 0.7);
   if (state.prismInverted !== prev.prismInverted) {
     audio.prism(state.prismInverted);
     if (chapter.index !== 8) {
@@ -497,8 +645,18 @@ bindGameInputs(canvas, stage, hud, {
   onToggleDrawer: () => hud.toggleDrawer(chapterIdx, progress),
   onToggleMute: () => toggleMute(),
   onStepScreen: (rx, uy) => {
+    if (coldOpen.active && coldOpen.elapsed < 2.9) {
+      triggerColdOpenFastSettle();
+      return;
+    }
     autoInteractTileId = null;
     performStep(...stage.rig.worldDirFromScreen(rx, uy));
+  },
+  onCanvasClick: () => {
+    if (progress.flowState === 'playable_title' && coldOpen.active && coldOpen.elapsed < 2.9) {
+      return triggerColdOpenFastSettle();
+    }
+    return false;
   },
   onWorldTargetClick: (target) => {
     if (!target) return;
@@ -555,7 +713,33 @@ if (judgeFromUrl) {
 }
 
 function advanceSimulation(dt: number) {
-  // 1. Act 0 ActionTitleBreaker automated trot & cloud liftoff after gap-click or SPACE
+  // 0. 4.2s Astral Astrolabe 3D Cold Open (rising ivory piers -> camera crane -> optical weld flash -> plaque dissolve)
+  if (progress.flowState === 'playable_title' && coldOpen.active) {
+    if (coldOpen.fastSettling) {
+      coldOpen.fastElapsed = Math.min(COLD_OPEN_FAST_SETTLE_SEC, coldOpen.fastElapsed + dt);
+      const uFast = cubicInOut(coldOpen.fastElapsed / COLD_OPEN_FAST_SETTLE_SEC);
+      coldOpen.elapsed =
+        coldOpen.fastStartElapsed + (COLD_OPEN_TOTAL_SEC - coldOpen.fastStartElapsed) * uFast;
+    } else {
+      coldOpen.elapsed = Math.min(COLD_OPEN_TOTAL_SEC, coldOpen.elapsed + dt);
+    }
+
+    applyColdOpenAtTime(coldOpen.elapsed);
+
+    if (coldOpen.elapsed >= COLD_OPEN_TOTAL_SEC - 1e-4) {
+      coldOpen.active = false;
+      coldOpen.fastSettling = false;
+      coldOpen.elapsed = COLD_OPEN_TOTAL_SEC;
+      coldOpen.titleAlpha = 1;
+      prologuePhase = 'waiting';
+      const settled = computeChapterFraming(CHAPTER_0, stage.rig.aspect);
+      stage.rig.frameChapter(settled.center, settled.halfHeight, state.sightline, true);
+      stage.applyIntroChoreography(null);
+      hud.setTitleIntroReveal(1);
+    }
+  }
+
+  // 1. Act 0 ActionTitleBreaker serene walk & cloud liftoff after 1,350ms optical SHIFT flatten
   if (progress.flowState === 'playable_title') {
     if (prologuePhase === 'dolly_wait') {
       prologueTimer -= dt;
@@ -578,7 +762,7 @@ function advanceSimulation(dt: number) {
     }
   }
 
-  // 2. Pending 0.24s lantern-ignition beat on CH.01-07 (CinemaZoomGate active!)
+  // 2. Pending 950ms lantern-ignition hold on CH.01-07 (CinemaZoomGate active!)
   if (pendingClearBeat !== null) {
     pendingClearBeat.timer -= dt;
     if (pendingClearBeat.timer <= 0) {
@@ -591,17 +775,17 @@ function advanceSimulation(dt: number) {
     }
   }
 
-  // 3. Seamless 1.1s vertical cloud-piercing ascent transition (CinemaZoomGate active!)
+  // 3. Serene 2.40s cubicInOut vertical cloud-piercing tower ascent (CinemaZoomGate active!)
   if (ascentState !== null) {
     ascentState.elapsed += dt;
     const u = Math.min(1, ascentState.elapsed / ASCENT_DURATION);
     const cloudVeil = Math.sin(u * Math.PI);
     const smoothAlt =
-      ascentState.fromAlt + (ascentState.toAlt - ascentState.fromAlt) * (u * u * (3 - 2 * u));
+      ascentState.fromAlt + (ascentState.toAlt - ascentState.fromAlt) * cubicInOut(u);
 
-    if (u < 0.48) {
-      const p = u / 0.48;
-      stage.setTransitionPose(-6.2 * p * p, cloudVeil, smoothAlt);
+    if (u < 0.5) {
+      const p = cubicInOut(u / 0.5);
+      stage.setTransitionPose(-6.4 * p, cloudVeil, smoothAlt);
     } else {
       if (!ascentState.swapped) {
         ascentState.swapped = true;
@@ -616,9 +800,8 @@ function advanceSimulation(dt: number) {
         stage.loadChapter(chapter, state, true);
         syncAll(true);
       }
-      const q = (u - 0.48) / 0.52;
-      const easeOut = 1 - Math.pow(1 - q, 3);
-      stage.setTransitionPose(6.6 * (1 - easeOut), cloudVeil, smoothAlt);
+      const q = cubicInOut((u - 0.5) / 0.5);
+      stage.setTransitionPose(6.6 * (1 - q), cloudVeil, smoothAlt);
     }
 
     if (u >= 1) {
@@ -644,7 +827,7 @@ function advanceSimulation(dt: number) {
     }
   }
 
-  // 5. Pathfinding step queue + direct 3D prism/lever walk-and-act arrival trigger
+  // 5. Pathfinding step queue (440ms/tile serene stride) + direct 3D prism/lever walk-and-act arrival trigger
   if (walkQueue.length > 0) {
     walkTimer -= dt;
     if (walkTimer <= 0) {
@@ -654,7 +837,7 @@ function advanceSimulation(dt: number) {
         walkQueue = [];
         autoInteractTileId = null;
       } else {
-        walkTimer = 0.27;
+        walkTimer = WALK_STEP_SEC;
         if (walkQueue.length === 0 && autoInteractTileId !== null) {
           const targetId = autoInteractTileId;
           autoInteractTileId = null;
@@ -673,12 +856,19 @@ function advanceSimulation(dt: number) {
   syncCinemaGate();
 }
 
-let lastTime = performance.now();
+let lastTime: number | null = null;
+let manualClockLocked = false;
 function loop(now: number) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  if (lastTime === null || now < lastTime) {
+    lastTime = now;
+    return;
+  }
+  const dt = Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
   lastTime = now;
-  advanceSimulation(dt);
+  if (!manualClockLocked) {
+    advanceSimulation(dt);
+  }
 }
 requestAnimationFrame(loop);
 
@@ -771,12 +961,28 @@ requestAnimationFrame(loop);
   stepFrames: (n: number, dt = 1 / 60) => {
     for (let i = 0; i < n; i++) advanceSimulation(dt);
   },
+  lockClock: (locked: boolean) => {
+    manualClockLocked = locked;
+  },
+  resetColdOpen: () => {
+    bootPlayableTitle();
+  },
   getState: () => ({
     chapterIndex: chapter.index,
     title: chapter.title,
     ...state,
     orthoBlend: stage.rig.orthoBlend,
+    theta: stage.rig.theta,
+    phi: stage.rig.phi,
   }),
+  getIntro: () => ({
+    active: coldOpen.active,
+    elapsed: +coldOpen.elapsed.toFixed(4),
+    fastSettling: coldOpen.fastSettling,
+    titleAlpha: +coldOpen.titleAlpha.toFixed(4),
+    prologuePhase,
+  }),
+  fastSettleIntro: () => triggerColdOpenFastSettle(),
   getFoveal: () => ({
     ...stage.fovealTelemetry,
     overtoneFreqHz: audio.overtoneFreqHz,

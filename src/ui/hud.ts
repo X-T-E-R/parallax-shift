@@ -98,13 +98,46 @@ export class HudController {
     }
   }
 
+  /** Drives frame-exact 0.95s cubicInOut title plaque dissolve during the 4.2s 3D cold open. */
+  setTitleIntroReveal(alpha: number) {
+    if (!this.inTitle || this.titleEl.classList.contains('dissolving')) return;
+    if (alpha <= 0.001) {
+      this.titleEl.classList.add('intro-hidden');
+      this.titleEl.style.transition = 'none';
+      this.titleEl.style.opacity = '0';
+      this.titleEl.style.transform = 'translateY(calc(-50% + 14px))';
+      this.titleEl.style.pointerEvents = 'none';
+    } else if (alpha < 0.999) {
+      this.titleEl.classList.remove('intro-hidden');
+      const offsetPx = (1 - alpha) * 14;
+      this.titleEl.style.transition = 'none';
+      this.titleEl.style.opacity = alpha.toFixed(4);
+      this.titleEl.style.transform = `translateY(calc(-50% + ${offsetPx.toFixed(2)}px))`;
+      this.titleEl.style.pointerEvents = alpha >= 0.45 ? 'auto' : 'none';
+    } else {
+      this.titleEl.classList.remove('intro-hidden');
+      this.titleEl.style.transition = 'none';
+      this.titleEl.style.opacity = '1';
+      this.titleEl.style.transform = 'translateY(-50%)';
+      this.titleEl.style.pointerEvents = 'auto';
+    }
+  }
+
   dissolvePlayableTitle() {
+    this.titleEl.classList.remove('intro-hidden');
+    this.titleEl.style.opacity = '1';
+    this.titleEl.style.transform = 'translateY(-50%)';
+    this.titleEl.style.pointerEvents = 'none';
+    void this.titleEl.offsetWidth;
+    this.titleEl.style.transition = '';
+    this.titleEl.style.opacity = '';
+    this.titleEl.style.transform = '';
     this.titleEl.classList.add('dissolving');
     if (this.titleHideTimer !== null) window.clearTimeout(this.titleHideTimer);
     this.titleHideTimer = window.setTimeout(() => {
       this.titleEl.classList.add('hidden');
       this.titleHideTimer = null;
-    }, 430);
+    }, 580);
   }
 
   enterGameplay() {
@@ -113,7 +146,11 @@ export class HudController {
       this.titleHideTimer = null;
     }
     this.inTitle = false;
-    this.titleEl.classList.remove('dissolving');
+    this.titleEl.classList.remove('intro-hidden', 'dissolving');
+    this.titleEl.style.opacity = '';
+    this.titleEl.style.transform = '';
+    this.titleEl.style.pointerEvents = '';
+    this.titleEl.style.transition = '';
     this.titleEl.classList.add('hidden');
     this.hudTop.classList.remove('hidden');
     this.hudBot.classList.remove('hidden');

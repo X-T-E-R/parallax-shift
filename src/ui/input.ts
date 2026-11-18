@@ -12,6 +12,7 @@ export interface InputActions {
   onToggleMute: () => void;
   onStepScreen: (rx: number, uy: number) => void;
   onWorldTargetClick: (target: PickedWorldTarget) => void;
+  onCanvasClick?: () => boolean;
 }
 
 export function bindGameInputs(
@@ -41,6 +42,7 @@ export function bindGameInputs(
   canvas.addEventListener('click', (e) => {
     consecutiveBareShifts = 0;
     if (stage.rig.wasDragging || hud.modalOpen) return;
+    if (act.onCanvasClick?.()) return;
     const picked = stage.pickWorldTarget(e.clientX, e.clientY);
     if (picked) act.onWorldTargetClick(picked);
   });

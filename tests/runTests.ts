@@ -22,7 +22,8 @@ import {
 } from '../src/core/expeditionArc';
 import { computeWeldsForSightline } from '../src/core/topology';
 import { rankForShifts, vecKey, type Sightline } from '../src/core/types';
-import { ProjectionCameraRig, computeChapterFraming } from '../src/render/camera';
+import { AngleTween, ScalarTween, cubicInOut } from '../src/core/easing';
+import { ORBIT_TURN_SEC, ProjectionCameraRig, SHIFT_MORPH_SEC, computeChapterFraming } from '../src/render/camera';
 
 const ROOT = process.cwd();
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
@@ -38,7 +39,38 @@ function walkFiles(dir: string, exts: string[], out: string[] = []): string[] {
   return out;
 }
 
-console.log('=== SHIFT · 视角移轴 · R7 Precision Polish Automated Suite ===\n');
+console.log('=== SHIFT · 视角移轴 · R8 Precision Polish Automated Suite ===\n');
+
+// 0A. R8 Serene S-Curve Tween Invariants (Zero Frame-1 Velocity Spike!)
+{
+  assert.equal(SHIFT_MORPH_SEC, 1.35, 'Optical SHIFT morph must be 1,350ms cubicInOut');
+  assert.equal(ORBIT_TURN_SEC, 1.15, '90-deg camera orbit transition must be 1,150ms cubicInOut');
+  assert.equal(cubicInOut(0), 0);
+  assert.equal(cubicInOut(0.5), 0.5);
+  assert.equal(cubicInOut(1), 1);
+
+  const st = new ScalarTween(0, 1.1);
+  st.setTarget(100, 1.1);
+  const frame1 = st.update(1 / 60);
+  assert.ok(
+    frame1 < 0.05,
+    `Frame-1 displacement on 1.1s S-curve must have zero exponential snap (<0.05%), got ${frame1.toFixed(5)}`,
+  );
+  // Advance to exact midpoint (0.55s = 33 frames at 60fps -> total 33 frames)
+  for (let i = 1; i < 33; i++) st.update(1 / 60);
+  assert.ok(
+    Math.abs(st.value - 50) < 0.6,
+    `1.1s ScalarTween midpoint must pass smoothly through 50%, got ${st.value.toFixed(2)}`,
+  );
+  for (let i = 0; i < 40; i++) st.update(1 / 60);
+  assert.equal(st.value, 100);
+
+  const at = new AngleTween(0, 1.15);
+  at.setTarget(Math.PI / 2, 1.15);
+  const aFrame1 = at.update(1 / 60);
+  assert.ok(aFrame1 < 0.001, `AngleTween Frame-1 step must be serene (<0.001 rad), got ${aFrame1}`);
+  console.log('  PASS  R8 cubicInOut S-Curve ScalarTween & AngleTween zero-Frame-1-snap verified');
+}
 
 // 0. R4 Act 0 Playable Title (CHAPTER_0) & Expedition Arc State Machine Verification
 {

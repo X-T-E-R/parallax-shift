@@ -1,19 +1,20 @@
 import * as THREE from 'three';
 import { CARDINAL_DIRS, SIGHTLINE_THETA, type ChapterDef, type Sightline } from '../core/types';
+import { AngleTween, ScalarTween, cubicInOut, shortestAngleRad } from '../core/easing';
 
 /** Exact isometric polar angle acos(1 / sqrt(3)) so (±1, 1, ±1) rays align to sub-pixel precision. */
 export const ISO_PHI = Math.acos(1 / Math.sqrt(3));
 export const PERSP_FOV_DEG = 56;
 export const TAN_HALF_FOV = Math.tan(THREE.MathUtils.degToRad(PERSP_FOV_DEG * 0.5));
 export const ALIGN_CAPTURE_RAD = 0.262; // ~15.0 deg magnetic capture & ghost preview zone
+export const SHIFT_MORPH_SEC = 1.35; // 1,350ms serene Monument Valley cubicInOut optical SHIFT morph
+export const ORBIT_TURN_SEC = 1.15; // 1,150ms cubicInOut 90-deg camera orbit transition
 const SNAP_RELEASE_RAD = 0.29;
 const NEAR = 1.0;
 const FAR = 240;
 
 export function shortestAngleDelta(from: number, to: number): number {
-  let d = ((to - from + Math.PI) % (Math.PI * 2)) - Math.PI;
-  if (d < -Math.PI) d += Math.PI * 2;
-  return d;
+  return shortestAngleRad(from, to);
 }
 
 export function nearestSightlineFromTheta(theta: number): Sightline {
@@ -118,13 +119,9 @@ export function computeChapterFraming(
   return { center, halfHeight };
 }
 
-/** Serene Monument Valley S-curve optical zoom with gentle ~1.2% horological detent settle! */
+/** Pure symmetrical Monument Valley cubicInOut S-curve optical zoom (zero Frame-1 velocity spike!). */
 function dollyDetentEase(t: number): number {
-  if (t <= 0) return 0;
-  if (t >= 1) return 1;
-  const s = t * t * (3 - 2 * t);
-  const detent = t > 0.72 ? Math.sin(((t - 0.72) / 0.28) * Math.PI) * 0.015 : 0;
-  return s + detent;
+  return cubicInOut(t);
 }
 
 export interface CameraRigCallbacks {
@@ -136,18 +133,19 @@ export interface CameraRigCallbacks {
 export class ProjectionCameraRig {
   readonly camera = new THREE.PerspectiveCamera(PERSP_FOV_DEG, 16 / 9, NEAR, FAR);
   readonly target = new THREE.Vector3(0, 0.6, 0);
-  private desiredTarget = new THREE.Vector3(0, 0.6, 0);
+  private readonly targetXTween = new ScalarTween(0, ORBIT_TURN_SEC);
+  private readonly targetYTween = new ScalarTween(0.6, ORBIT_TURN_SEC);
+  private readonly targetZTween = new ScalarTween(0, ORBIT_TURN_SEC);
 
   theta = SIGHTLINE_THETA[3];
-  private desiredTheta = SIGHTLINE_THETA[3];
+  private readonly thetaTween = new AngleTween(SIGHTLINE_THETA[3], ORBIT_TURN_SEC);
   phi = ISO_PHI;
-  private desiredPhi = ISO_PHI;
+  private readonly phiTween = new ScalarTween(ISO_PHI, ORBIT_TURN_SEC);
   zoom = 1;
-  private desiredZoom = 1;
+  private readonly zoomTween = new ScalarTween(1, 0.9);
 
   /** 0 = pure 56-deg Perspective, 1 = pure parallel Orthographic (clamped [0,1] for matrix safety). */
   orthoBlend = 0;
-  /** Unclamped ease value retaining mechanical ratchet overshoot (~1.022) for physical dolly detent feel! */
   private dollyEaseVal = 0;
   private blendStart = 0;
   private desiredBlend = 0;
@@ -185,8 +183,8 @@ export class ProjectionCameraRig {
       this.drag = {
         x: e.clientX,
         y: e.clientY,
-        theta0: this.desiredTheta,
-        phi0: this.desiredPhi,
+        theta0: this.theta,
+        phi0: this.phi,
         moved: false,
         blockedNotified: false,
       };
@@ -203,7 +201,7 @@ export class ProjectionCameraRig {
       }
       if (!this.drag.moved) return;
 
-      const rawTheta = this.drag.theta0 - dx * 0.0065;
+      const rawTheta = this.drag.theta0 - dx * 0.0062;
 
       if (this.desiredBlend > 0.5) {
         if (distPx > 18) {
@@ -213,7 +211,7 @@ export class ProjectionCameraRig {
             this.drag.theta0 = this.theta;
             this.drag.x = e.clientX;
             this.drag.y = e.clientY;
-            this.desiredTheta = this.theta - dx * 0.002;
+            this.thetaTween.setTarget(this.theta - dx * 0.002, 0.28);
           } else if (!this.drag.blockedNotified) {
             this.drag.blockedNotified = true;
             this.triggerBlockedTug(dx >= 0 ? -1 : 1);
@@ -230,9 +228,9 @@ export class ProjectionCameraRig {
       if (absD <= ALIGN_CAPTURE_RAD) {
         const u = absD / ALIGN_CAPTURE_RAD;
         const damped = Math.sign(delta) * ALIGN_CAPTURE_RAD * (0.34 * u + 0.66 * u * u * u);
-        this.desiredTheta = SIGHTLINE_THETA[nearS] - damped;
-        const rawPhi = THREE.MathUtils.clamp(this.drag.phi0 - dy * 0.0045, 0.52, 1.32);
-        this.desiredPhi = THREE.MathUtils.lerp(ISO_PHI, rawPhi, u * 0.55);
+        this.thetaTween.setTarget(SIGHTLINE_THETA[nearS] - damped, 0.26);
+        const rawPhi = THREE.MathUtils.clamp(this.drag.phi0 - dy * 0.0042, 0.52, 1.32);
+        this.phiTween.setTarget(THREE.MathUtils.lerp(ISO_PHI, rawPhi, u * 0.55), 0.26);
 
         if (this.lastDetentSightline !== nearS) {
           this.lastDetentSightline = nearS;
@@ -243,18 +241,18 @@ export class ProjectionCameraRig {
         }
       } else {
         this.lastDetentSightline = null;
-        this.desiredTheta = rawTheta;
-        this.desiredPhi = THREE.MathUtils.clamp(this.drag.phi0 - dy * 0.0045, 0.52, 1.32);
+        this.thetaTween.setTarget(rawTheta, 0.22);
+        this.phiTween.setTarget(THREE.MathUtils.clamp(this.drag.phi0 - dy * 0.0042, 0.52, 1.32), 0.22);
       }
     });
 
     window.addEventListener('pointerup', () => {
       if (this.drag?.moved && this.desiredBlend < 0.5) {
-        const s = nearestSightlineFromTheta(this.desiredTheta);
-        const diff = shortestAngleDelta(this.desiredTheta, SIGHTLINE_THETA[s]);
+        const s = nearestSightlineFromTheta(this.thetaTween.target);
+        const diff = shortestAngleDelta(this.thetaTween.target, SIGHTLINE_THETA[s]);
         if (Math.abs(diff) <= SNAP_RELEASE_RAD) {
-          this.desiredTheta += diff;
-          this.desiredPhi = ISO_PHI;
+          this.thetaTween.setTarget(SIGHTLINE_THETA[s], 0.55);
+          this.phiTween.setTarget(ISO_PHI, 0.55);
           this.cb.onOrbitSightline(s);
         }
       }
@@ -265,25 +263,44 @@ export class ProjectionCameraRig {
       'wheel',
       (e) => {
         if (this.orbitLocked) return;
-        this.desiredZoom = THREE.MathUtils.clamp(this.desiredZoom * (e.deltaY > 0 ? 1.07 : 0.93), 0.76, 1.32);
+        const nextZ = THREE.MathUtils.clamp(this.zoomTween.target * (e.deltaY > 0 ? 1.07 : 0.93), 0.76, 1.32);
+        this.zoomTween.setTarget(nextZ, 0.55);
       },
       { passive: true },
     );
   }
 
   triggerBlockedTug(sign = 1) {
-    this.tugVel = sign * 0.42;
+    this.tugVel = sign * 0.14;
   }
 
   /** Poses free perspective orbit camera (e.g. off-axis chasm view or drag preview). */
   setFreePose(theta: number, phi = ISO_PHI, instant = false) {
-    this.desiredTheta = theta;
-    this.desiredPhi = THREE.MathUtils.clamp(phi, 0.52, 1.32);
+    const clampedPhi = THREE.MathUtils.clamp(phi, 0.52, 1.32);
     if (instant) {
-      this.theta = this.desiredTheta;
-      this.phi = this.desiredPhi;
+      this.thetaTween.snap(theta);
+      this.phiTween.snap(clampedPhi);
+      this.theta = theta;
+      this.phi = clampedPhi;
       this.update(0.016);
+    } else {
+      this.thetaTween.setTarget(theta, ORBIT_TURN_SEC);
+      this.phiTween.setTarget(clampedPhi, ORBIT_TURN_SEC);
     }
+  }
+
+  /** Directly poses camera along an external S-curve cinematic crane trajectory (Act 0 3D cold open). */
+  setCinematicPose(center: THREE.Vector3, theta: number, phi: number, zoom = 1) {
+    this.targetXTween.snap(center.x);
+    this.targetYTween.snap(center.y);
+    this.targetZTween.snap(center.z);
+    this.target.copy(center);
+    this.thetaTween.snap(theta);
+    this.phiTween.snap(phi);
+    this.zoomTween.snap(zoom);
+    this.theta = theta;
+    this.phi = phi;
+    this.zoom = zoom;
   }
 
   private setTargetBlend(target: number) {
@@ -306,45 +323,58 @@ export class ProjectionCameraRig {
   }
 
   frameChapter(center: THREE.Vector3, halfHeight: number, sightline: Sightline, instant = false) {
-    this.desiredTarget.copy(center);
     this.baseHalfHeight = halfHeight;
-    this.desiredTheta = SIGHTLINE_THETA[sightline];
-    this.desiredPhi = ISO_PHI;
-    this.desiredZoom = 1;
     this.blendStart = 0;
     this.desiredBlend = 0;
     this.dollyEaseVal = 0;
     this.blendProgress = 1;
     this.lastDetentSightline = sightline;
     if (instant) {
+      this.targetXTween.snap(center.x);
+      this.targetYTween.snap(center.y);
+      this.targetZTween.snap(center.z);
       this.target.copy(center);
-      this.theta = this.desiredTheta;
+      this.thetaTween.snap(SIGHTLINE_THETA[sightline]);
+      this.phiTween.snap(ISO_PHI);
+      this.zoomTween.snap(1);
+      this.theta = SIGHTLINE_THETA[sightline];
       this.phi = ISO_PHI;
       this.zoom = 1;
       this.orthoBlend = 0;
       this.tugOffset = 0;
       this.tugVel = 0;
       this.update(0.016);
+    } else {
+      this.targetXTween.setTarget(center.x, ORBIT_TURN_SEC);
+      this.targetYTween.setTarget(center.y, ORBIT_TURN_SEC);
+      this.targetZTween.setTarget(center.z, ORBIT_TURN_SEC);
+      this.thetaTween.setTarget(SIGHTLINE_THETA[sightline], ORBIT_TURN_SEC);
+      this.phiTween.setTarget(ISO_PHI, ORBIT_TURN_SEC);
+      this.zoomTween.setTarget(1, 0.9);
     }
   }
 
   syncState(sightline: Sightline, isOrtho: boolean, instant = false) {
     const targetAngle = SIGHTLINE_THETA[sightline];
     if (isOrtho) {
-      this.desiredTheta = this.theta + shortestAngleDelta(this.theta, targetAngle);
-      this.desiredPhi = ISO_PHI;
-      this.desiredZoom = 1;
+      this.thetaTween.setTarget(targetAngle, ORBIT_TURN_SEC);
+      this.phiTween.setTarget(ISO_PHI, ORBIT_TURN_SEC);
+      this.zoomTween.setTarget(1, ORBIT_TURN_SEC);
       this.setTargetBlend(1);
     } else {
       if (!this.drag?.moved) {
-        this.desiredTheta = this.theta + shortestAngleDelta(this.theta, targetAngle);
-        this.desiredPhi = ISO_PHI;
+        this.thetaTween.setTarget(targetAngle, ORBIT_TURN_SEC);
+        this.phiTween.setTarget(ISO_PHI, ORBIT_TURN_SEC);
       }
       this.setTargetBlend(0);
     }
     if (instant) {
-      this.theta = this.desiredTheta;
-      this.phi = this.desiredPhi;
+      this.thetaTween.snap(targetAngle);
+      this.phiTween.snap(ISO_PHI);
+      this.zoomTween.snap(1);
+      this.theta = targetAngle;
+      this.phi = ISO_PHI;
+      this.zoom = 1;
       this.orthoBlend = isOrtho ? 1 : 0;
       this.dollyEaseVal = this.orthoBlend;
       this.blendStart = this.orthoBlend;
@@ -357,21 +387,24 @@ export class ProjectionCameraRig {
   }
 
   update(dt: number) {
-    const kAngle = Math.min(1, dt * 8.2);
-    this.target.lerp(this.desiredTarget, kAngle);
-    this.theta += shortestAngleDelta(this.theta, this.desiredTheta) * kAngle;
-    this.phi += (this.desiredPhi - this.phi) * kAngle;
-    this.zoom += (this.desiredZoom - this.zoom) * kAngle;
+    this.target.set(
+      this.targetXTween.update(dt),
+      this.targetYTween.update(dt),
+      this.targetZTween.update(dt),
+    );
+    this.theta = this.thetaTween.update(dt);
+    this.phi = this.phiTween.update(dt);
+    this.zoom = this.zoomTween.update(dt);
 
-    this.tugVel += -this.tugOffset * 145 * dt;
-    this.tugVel *= Math.exp(-11 * dt);
+    this.tugVel += -this.tugOffset * 26 * dt;
+    this.tugVel *= Math.exp(-4.8 * dt);
     this.tugOffset += this.tugVel * dt;
 
     if (this.blendProgress < 1) {
-      this.blendProgress = Math.min(1, this.blendProgress + dt / 0.62);
+      this.blendProgress = Math.min(1, this.blendProgress + dt / SHIFT_MORPH_SEC);
       const eased = dollyDetentEase(this.blendProgress);
       const raw = this.blendStart + (this.desiredBlend - this.blendStart) * eased;
-      this.dollyEaseVal = raw; // Retains ~1.022 mechanical ratchet overshoot before settling!
+      this.dollyEaseVal = raw;
       this.orthoBlend = THREE.MathUtils.clamp(raw, 0, 1);
       if (this.blendProgress >= 1) {
         this.orthoBlend = this.desiredBlend;

@@ -290,7 +290,12 @@ async function main() {
 
     await page.goto(srv.url, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => Boolean((window as unknown as { __parallax?: unknown }).__parallax));
-    await page.evaluate(() => (window as any).__parallax.ready());
+    await page.evaluate(async () => {
+      const p = (window as any).__parallax;
+      await p.ready();
+      p.lockClock(true);
+      p.resetColdOpen();
+    });
 
     const glInfo = await page.evaluate(() => {
       const c = document.createElement('canvas');
@@ -305,21 +310,65 @@ async function main() {
     assert.ok(glInfo.ok, 'WebGL2 context must be active');
     console.log(`WebGL2 Renderer: ${glInfo.renderer}`);
 
-    const settle = async (frames = 90) => {
+    const settle = async (frames = 118) => {
       await page.evaluate((n) => (window as any).__parallax.stepFrames(n, 1 / 60), frames);
       await sleep(75);
     };
 
-    // 1. Cold Open Audit (SHIFT · 视角移轴 + 3px Chamfered Stone-Brass Plaque + SVG Diagram)
-    await settle(60);
+    // 1. R8 4.2s Astral Astrolabe 3D Cold Open Audit (3 Cinema Beats + 0.6s Click Fast-Settle!)
+    // Beat A (t ~ 0.85s = 51 frames): Deep starlit dusk, HUD hidden, broken stone piers rising out of golden clouds!
+    await page.evaluate(() => (window as any).__parallax.stepFrames(51, 1 / 60));
+    await sleep(60);
+    const introRise = await page.evaluate(() => ({
+      intro: (window as any).__parallax.getIntro(),
+      st: (window as any).__parallax.getState(),
+      titleOpacity: window.getComputedStyle(document.getElementById('title-overlay')!).opacity,
+    }));
+    assert.equal(introRise.intro.active, true, 'Cold open must be active at t=0.85s');
+    assert.equal(introRise.intro.titleAlpha, 0, 'Title plaque must remain hidden during pier rise (0.0-1.4s)');
+    assert.equal(introRise.titleOpacity, '0', '#title-overlay computed opacity must be 0 at t=0.85s');
+    assert.ok(
+      Math.abs(introRise.st.theta - Math.PI * 0.25) > 0.42,
+      'Camera must start at an off-axis broken-gap angle before the 1.2s-2.9s crane',
+    );
+    await auditCanvasPixels(page, 'r8_01_astrolabe_rise_intro');
+    await page.screenshot({ path: join(ARTIFACTS, 'r8_01_astrolabe_rise_intro.png') });
+    console.log('Captured r8_01_astrolabe_rise_intro.png (t=0.85s rising ivory piers & golden clouds)');
+
+    // Beat B (t ~ 2.75s = +114 frames -> 165 frames): Camera craned into optical sweet spot, golden weld ring flashes!
+    await page.evaluate(() => (window as any).__parallax.stepFrames(114, 1 / 60));
+    await sleep(60);
+    const introWeld = await page.evaluate(() => ({
+      intro: (window as any).__parallax.getIntro(),
+      st: (window as any).__parallax.getState(),
+      fov: (window as any).__parallax.getFoveal(),
+      titleOpacity: window.getComputedStyle(document.getElementById('title-overlay')!).opacity,
+    }));
+    assert.equal(introWeld.intro.active, true);
+    assert.equal(introWeld.intro.titleAlpha, 0, 'Title plaque still hidden at t=2.75s optical weld climax');
+    assert.equal(introWeld.titleOpacity, '0');
+    assert.ok(
+      Math.abs(introWeld.st.theta - Math.PI * 0.25) < 0.025,
+      `Camera crane must reach SE sweet spot by t=2.75s, got theta=${introWeld.st.theta.toFixed(4)}`,
+    );
+    assert.equal(introWeld.fov.locked, true, 'Golden 3D weld-seam ring must lock & flash at t=2.75s');
+    await auditCanvasPixels(page, 'r8_02_optical_weld_intro');
+    await page.screenshot({ path: join(ARTIFACTS, 'r8_02_optical_weld_intro.png') });
+    console.log('Captured r8_02_optical_weld_intro.png (t=2.75s optical alignment sweet-spot weld flash)');
+
+    // Beat C (t = 4.25s = +92 frames -> 257 frames): 3px stone-brass title plaque gently dissolved in!
+    await page.evaluate(() => (window as any).__parallax.stepFrames(92, 1 / 60));
+    await sleep(60);
     const coldAudit = await page.evaluate(() => {
       const p = (window as any).__parallax;
       const exp = p.getExpedition();
       const st = p.getState();
       const fov = p.getFoveal();
+      const intro = p.getIntro();
       const diagRect = document.querySelector('.title-diagram-svg')?.getBoundingClientRect();
       const gapScreen = fov.primarySeamWorld ? p.projectWorld(...fov.primarySeamWorld) : [0, 0];
       return {
+        intro,
         flowState: exp.flowState,
         chapterIndex: st.chapterIndex,
         themeRibbon: (document.querySelector('.theme-ribbon')?.textContent ?? '').trim(),
@@ -330,6 +379,8 @@ async function main() {
         gapScreen,
       };
     });
+    assert.equal(coldAudit.intro.active, false, 'Cold open must finish cleanly at 4.2s');
+    assert.equal(coldAudit.intro.titleAlpha, 1);
     assert.equal(coldAudit.flowState, 'playable_title');
     assert.equal(coldAudit.chapterIndex, 0);
     assert.ok(coldAudit.themeRibbon.includes('GAME OFF 2026') && coldAudit.themeRibbon.includes('SHIFT'));
@@ -338,11 +389,13 @@ async function main() {
     assert.equal(coldAudit.hasSvgDiagram, true);
     assert.equal(coldAudit.fov.locked, true);
 
-    const skyCh0 = await auditCanvasPixels(page, '01-title-diorama');
+    const skyCh0 = await auditCanvasPixels(page, 'r8_03_title_settled');
+    await page.screenshot({ path: join(ARTIFACTS, 'r8_03_title_settled.png') });
     await page.screenshot({ path: join(ARTIFACTS, '01-title-diorama.png') });
-    console.log('Captured 01-title-diorama.png (SHIFT · 视角移轴 + 3px stone-brass plaque + SVG diagram)');
+    console.log('Captured r8_03_title_settled.png & 01-title-diorama.png (t=4.25s settled 3px stone-brass plaque)');
 
-    // 2. Click 3D CH.00 gap -> verify Monument Valley slow breathing cadence (160ms weld pause + 520ms Dolly + 270ms/step + 580ms savor + 1.65s cloud ascent)!
+    // 2. Click 3D CH.00 gap -> verify R8 Serene S-Curve cadence:
+    //    380ms weld chime hold + 1,350ms cubicInOut SHIFT morph (ZERO Frame-1 snap!) + 440ms/step + 950ms lantern + 2.40s ascent!
     const [gapX, gapY] = coldAudit.gapScreen;
     await page.mouse.click(gapX, gapY);
     const hitstopAudit = await page.evaluate(() => ({
@@ -351,23 +404,31 @@ async function main() {
     }));
     assert.equal(hitstopAudit.st.isOrtho, true);
     assert.ok(
-      hitstopAudit.fov.hitstopMs >= 135 && hitstopAudit.fov.hitstopMs <= 168,
-      `Expected ~160ms calm weld lock pause, got ${hitstopAudit.fov.hitstopMs}ms`,
+      hitstopAudit.fov.hitstopMs >= 355 && hitstopAudit.fov.hitstopMs <= 385,
+      `Expected ~380ms golden weld chime hold, got ${hitstopAudit.fov.hitstopMs}ms`,
     );
 
-    // At 160ms + 250ms = 410ms (~25 frames), 520ms optical Dolly Zoom must still be smoothly mid-flight (NOT instant!)
-    await page.evaluate(() => (window as any).__parallax.stepFrames(25, 1 / 60));
+    // Step 23 frames (end of 380ms chime hold) + 6 frames (100ms into 1,350ms cubicInOut morph): must have ZERO Frame-1 snap!
+    await page.evaluate(() => (window as any).__parallax.stepFrames(29, 1 / 60));
+    const earlyDollyBlend = (await page.evaluate(() => (window as any).__parallax.getState())).orthoBlend;
+    assert.ok(
+      earlyDollyBlend > 0.0005 && earlyDollyBlend < 0.04,
+      `1,350ms cubicInOut SHIFT morph must start gently without Frame-1 snap (t=100ms blend=${earlyDollyBlend.toFixed(4)})`,
+    );
+
+    // Step +35 frames (~683ms into 1,350ms morph, right near S-curve midpoint u=0.5): must glide through ~0.50!
+    await page.evaluate(() => (window as any).__parallax.stepFrames(35, 1 / 60));
     const midDollyBlend = (await page.evaluate(() => (window as any).__parallax.getState())).orthoBlend;
     assert.ok(
-      midDollyBlend > 0.15 && midDollyBlend < 0.88,
-      `520ms optical Dolly Zoom must glide smoothly (mid-flight blend=${midDollyBlend.toFixed(3)})`,
+      midDollyBlend > 0.35 && midDollyBlend < 0.65,
+      `1,350ms cubicInOut SHIFT morph must pass smoothly near 0.50 at midpoint (got ${midDollyBlend.toFixed(3)})`,
     );
 
-    // Advance into the 1.65s serene cloud ascent (0.80s dolly + 1.08s walk + 0.58s savor = 2.46s -> ~168 frames from frame 25)
-    await page.evaluate(() => (window as any).__parallax.stepFrames(168, 1 / 60));
-    await assertCinemaZoomCleared(page, 'CH.00->01 1.65s Cloud Ascent');
+    // Advance into the 2.40s serene cloud ascent (remaining 0.67s morph + 1.76s walk + 0.95s lantern = 3.38s -> +240 frames lands inside 2.40s ascent)
+    await page.evaluate(() => (window as any).__parallax.stepFrames(240, 1 / 60));
+    await assertCinemaZoomCleared(page, 'CH.00->01 2.40s Cloud Ascent');
 
-    await settle(110);
+    await settle(140);
     await sleep(420);
     const afterPrologue = await page.evaluate(() => ({
       exp: (window as any).__parallax.getExpedition(),
@@ -387,7 +448,7 @@ async function main() {
     assert.equal(afterPrologue.guideSecondLineCount, 0, 'Onboarding SVG steps must have ZERO second-line small text');
     assert.deepEqual(afterPrologue.guideLines, ['① 转动画面对齐断桥', '② 点按钮把断桥连上']);
     assert.equal(afterPrologue.shiftLabel, '切换视角 SHIFT');
-    console.log('  PASS  Monument Valley breathing cadence (160ms lock + 520ms dolly + 270ms/step + 1.65s cloud ascent) verified');
+    console.log('  PASS  R8 Serene S-Curve cadence (380ms chime + 1,350ms SHIFT + 440ms/step + 950ms lantern + 2.40s ascent) verified');
 
     // Mobile 390x640 check & Level Select drawer check
     await page.setViewportSize({ width: 390, height: 640 });
@@ -439,9 +500,9 @@ async function main() {
     await page.screenshot({ path: join(ARTIFACTS, '02-ch1-perspective-gap.png') });
     console.log('Captured 02-ch1-perspective-gap.png');
 
-    // Shot 3: Click main '切换视角 SHIFT' plate -> 160ms pause + 520ms silky Dolly Zoom welds CH.01 bridge!
+    // Shot 3: Click main '切换视角 SHIFT' plate -> 380ms chime hold + 1,350ms cubicInOut SHIFT morph welds CH.01 bridge!
     await page.click('#btn-shift');
-    await settle(75);
+    await settle(118);
     const st1 = await page.evaluate(() => ({
       st: (window as any).__parallax.getState(),
       projText: document.getElementById('badge-proj')!.textContent,
@@ -457,19 +518,19 @@ async function main() {
     await page.screenshot({ path: join(ARTIFACTS, '03-ch1-ortho-welded.png') });
     console.log('Captured 03-ch1-ortho-welded.png');
 
-    // 4. Verify 580ms Lantern Savor & 1.65s Cloud Ascent CinemaZoomGate (CH.01 -> CH.02)
+    // 4. Verify 950ms Lantern Hold & 2.40s cubicInOut Cloud Ascent CinemaZoomGate (CH.01 -> CH.02)
     await page.evaluate(() => {
       const p = (window as any).__parallax;
       for (let i = 0; i < 7; i++) p.step(1, 0);
     });
-    await page.evaluate(() => (window as any).__parallax.stepFrames(18, 1 / 60)); // ~300ms inside 580ms lantern savor
-    await assertCinemaZoomCleared(page, 'CH.01 580ms Lantern Savor');
+    await page.evaluate(() => (window as any).__parallax.stepFrames(30, 1 / 60)); // ~500ms inside 950ms lantern hold
+    await assertCinemaZoomCleared(page, 'CH.01 950ms Lantern Hold');
 
-    await page.evaluate(() => (window as any).__parallax.stepFrames(55, 1 / 60)); // mid-flight inside 1.65s cloud ascent
-    await assertCinemaZoomCleared(page, 'CH.01->02 1.65s Cloud Ascent');
+    await page.evaluate(() => (window as any).__parallax.stepFrames(85, 1 / 60)); // mid-flight inside 2.40s cloud ascent
+    await assertCinemaZoomCleared(page, 'CH.01->02 2.40s Cloud Ascent');
 
-    await settle(95);
-    await sleep(420);
+    await settle(145);
+    await sleep(660);
     const landedCh2 = await page.evaluate(() => ({
       st: (window as any).__parallax.getState(),
       cinema: document.body.dataset.cinema,
@@ -485,7 +546,7 @@ async function main() {
     await page.evaluate(() => (window as any).__parallax.loadChapter(2));
     await page.evaluate(() => (window as any).__parallax.setSightline(3));
     await page.click('#btn-shift');
-    await settle(75);
+    await settle(118);
     await auditCanvasPixels(page, '04-ch3-eclipse-occlusion');
     await page.screenshot({ path: join(ARTIFACTS, '04-ch3-eclipse-occlusion.png') });
     console.log('Captured 04-ch3-eclipse-occlusion.png');
@@ -497,10 +558,10 @@ async function main() {
       p.shift();
       p.step(0, -1); p.step(0, -1); p.step(0, -1); p.step(0, -1);
     });
-    await settle(35);
+    await settle(118);
     const [prismX, prismY] = await page.evaluate(() => (window as any).__parallax.projectWorld(0, 0.55, -4));
     await page.mouse.click(prismX, prismY);
-    await settle(35);
+    await settle(80);
     const afterPrismClick = await page.evaluate(() => (window as any).__parallax.getState());
     assert.equal(afterPrismClick.playerTileId, 'c4_prism');
     assert.equal(afterPrismClick.prismInverted, true);
@@ -515,7 +576,7 @@ async function main() {
       p.step(1, 0);
       document.getElementById('hud-toast')!.textContent = '';
     });
-    await settle(75);
+    await settle(118);
     assert.equal(
       await page.evaluate(() => document.getElementById('badge-spec')!.textContent),
       '黄光实桥',
@@ -526,14 +587,14 @@ async function main() {
     console.log('Captured 05-ch4-prism-amber-ortho.png');
 
     await page.evaluate(() => (window as any).__parallax.loadChapter(4));
-    await settle(25);
+    await settle(30);
     const [leverX, leverY] = await page.evaluate(() => (window as any).__parallax.projectWorld(-2, 0.42, -0.37));
     await page.mouse.click(leverX, leverY);
-    await settle(55);
+    await settle(130);
     const afterLeverClick1 = await page.evaluate(() => (window as any).__parallax.getState());
     assert.equal(afterLeverClick1.playerTileId, 'c5_lev0');
     assert.equal(afterLeverClick1.turntables[0], 1);
-    console.log('  PASS  Direct 3D Prism & Clockwork Lever clicks with weighty gear rotation verified');
+    console.log('  PASS  Direct 3D Prism & Clockwork Lever clicks with 1,100ms cubicInOut bridge rotation verified');
 
     // Shot 6: CH.06 镜像同行
     await page.evaluate(() => {
@@ -545,7 +606,7 @@ async function main() {
       p.step(1, 0);
       p.step(0, -1);
     });
-    await settle(75);
+    await settle(118);
     assert.equal(await page.evaluate(() => document.getElementById('badge-spec')!.textContent), '蓝光通道');
     await auditCanvasPixels(page, '06-ch6-mirror-twin');
     await page.screenshot({ path: join(ARTIFACTS, '06-ch6-mirror-twin.png') });
@@ -566,12 +627,12 @@ async function main() {
       p.closeModals();
     });
     await page.click('#btn-undo');
-    await settle(20);
+    await settle(25);
     await page.evaluate(() => (window as any).__parallax.step(-1, 0));
-    await page.evaluate(() => (window as any).__parallax.stepFrames(30, 1 / 60));
-    await assertCinemaZoomCleared(page, 'CH.08 1.25s 3-Ring Climax');
+    await page.evaluate(() => (window as any).__parallax.stepFrames(45, 1 / 60));
+    await assertCinemaZoomCleared(page, 'CH.08 1.65s 3-Ring Climax');
 
-    await settle(75);
+    await settle(90);
     await page.waitForSelector('#finale-modal:not(.hidden)', { timeout: 5000 });
     await auditR7StoneChrome(page, 'All-Clear Plaque');
     const finaleInfo = await page.evaluate(() => ({
@@ -588,13 +649,48 @@ async function main() {
     await page.evaluate(() => {
       document.getElementById('hud-toast')!.textContent = '';
     });
-    await settle(75);
+    await settle(118);
     const skyCh8 = await auditCanvasPixels(page, '07-ch8-grand-astrolabe-finale');
     assert.notDeepEqual(skyCh0.horizonRgb, skyCh8.horizonRgb);
     await page.screenshot({ path: join(ARTIFACTS, '07-ch8-grand-astrolabe-finale.png') });
     console.log('Captured 07-ch8-grand-astrolabe-finale.png');
 
-    // 7. Verify ?judge=1 URL Backdoor in a fresh virgin BrowserContext
+    // 7A. Verify Click-Anywhere 0.6s cubicInOut Fast-Settle during Cold Open (0.0s–2.9s)
+    const fastCtx = await browser.newContext({
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 1,
+    });
+    await fastCtx.addInitScript('window.__name = (fn) => fn;');
+    const fastPage = await fastCtx.newPage();
+    fastPage.on('console', (m) => {
+      if (m.type() === 'error') errors.push(`fast-console: ${m.text()}`);
+    });
+    fastPage.on('pageerror', (e) => errors.push(`fast-pageerror: ${e.message}`));
+    await fastPage.goto(srv.url, { waitUntil: 'networkidle' });
+    await fastPage.waitForFunction(() => Boolean((window as unknown as { __parallax?: unknown }).__parallax));
+    await fastPage.evaluate(async () => {
+      const p = (window as any).__parallax;
+      await p.ready();
+      p.lockClock(true);
+      p.resetColdOpen();
+    });
+    await fastPage.evaluate(() => (window as any).__parallax.stepFrames(60, 1 / 60)); // t = 1.0s
+    await fastPage.mouse.click(960, 180); // Click empty twilight sky during 0.0-2.9s
+    assert.equal((await fastPage.evaluate(() => (window as any).__parallax.getIntro())).fastSettling, true);
+    await fastPage.evaluate(() => (window as any).__parallax.stepFrames(18, 1 / 60)); // 0.30s midpoint of 0.60s fast-settle
+    const fastMid = await fastPage.evaluate(() => (window as any).__parallax.getIntro());
+    assert.ok(
+      fastMid.elapsed > 2.4 && fastMid.elapsed < 2.8,
+      `0.6s cubicInOut fast-settle midpoint must smoothly pass ~2.6s, got ${fastMid.elapsed}`,
+    );
+    await fastPage.evaluate(() => (window as any).__parallax.stepFrames(20, 1 / 60));
+    const fastDone = await fastPage.evaluate(() => (window as any).__parallax.getIntro());
+    assert.equal(fastDone.active, false);
+    assert.equal(fastDone.titleAlpha, 1);
+    await fastCtx.close();
+    console.log('  PASS  Cold-open click-anywhere 0.6s cubicInOut smooth fast-settle verified');
+
+    // 7B. Verify ?judge=1 URL Backdoor skips cold open & unlocks all chapters in a fresh virgin BrowserContext
     const judgeCtx = await browser.newContext({
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 1,
@@ -608,6 +704,7 @@ async function main() {
     await judgePage.goto(`${srv.url}&judge=1`, { waitUntil: 'networkidle' });
     await judgePage.waitForFunction(() => Boolean((window as unknown as { __parallax?: unknown }).__parallax));
     await judgePage.evaluate(() => (window as any).__parallax.ready());
+    assert.equal((await judgePage.evaluate(() => (window as any).__parallax.getIntro())).active, false);
     await judgePage.click('#btn-drawer');
     assert.equal(
       await judgePage.evaluate(() => document.querySelectorAll('#chapter-list .chapter-row.locked').length),
@@ -622,7 +719,7 @@ async function main() {
 
     assert.deepEqual(errors, [], `Runtime browser errors detected: ${errors.join('; ')}`);
     assert.deepEqual(misses, [], `Missing static assets under subpath: ${misses.join('; ')}`);
-    console.log('\nPLAYWRIGHT HARDWARE WEBGL2 R7 PRECISION POLISH PASSED (<=3px Stone-Brass Plaques, Plain Chinese, SHIFT Theme, Monument Valley Pacing, 7 1080p shots).');
+    console.log('\nPLAYWRIGHT HARDWARE WEBGL2 R8 PRECISION POLISH PASSED (4.2s 3D Astral Astrolabe Cold Open, True 1.1s-2.4s cubicInOut S-Curves, <=3px Plaques, 0 Console Errors).');
   } finally {
     await browser.close();
     await srv.close();

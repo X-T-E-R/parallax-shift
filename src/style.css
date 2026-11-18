@@ -50,7 +50,7 @@ body {
 
 /* CinemaZoomGate：提灯回味、穿云升塔与终局高潮期间净空边缘嵌板 */
 .cinema-edge {
-  transition: opacity 0.36s ease;
+  transition: opacity 0.62s cubic-bezier(0.45, 0, 0.55, 1);
 }
 
 body[data-cinema='true'] .cinema-edge {
@@ -106,14 +106,23 @@ button:disabled {
   flex-direction: column;
   gap: 16px;
   transition:
-    opacity 0.42s ease,
-    transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 0.95s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 0.95s cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+.title-panel.intro-hidden {
+  opacity: 0;
+  transform: translateY(calc(-50% + 14px));
+  pointer-events: none;
 }
 
 .title-panel.dissolving {
   opacity: 0;
   transform: translateY(-53%) scale(0.98);
   pointer-events: none;
+  transition:
+    opacity 0.56s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 0.56s cubic-bezier(0.45, 0, 0.55, 1);
 }
 
 .brand-title {
@@ -170,16 +179,16 @@ button:disabled {
 }
 
 .diag-dash {
-  animation: dashFlow 2.6s linear infinite;
+  animation: dashFlow 4.8s linear infinite;
 }
 
 .diag-weld-glow,
 .diag-pulse-ring {
-  animation: weldPulse 2.8s ease-in-out infinite;
+  animation: weldPulse 4.6s ease-in-out infinite;
 }
 
 .guide-pier-slide {
-  animation: pierAlign 3.4s ease-in-out infinite;
+  animation: pierAlign 5.4s ease-in-out infinite;
 }
 
 /* 3px 微切角拉丝古铜主按钮（单行动作词） */

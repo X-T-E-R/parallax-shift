@@ -10,7 +10,7 @@ import {
 // D Lydian frequencies (Hz) — luminous, horological, warm yet celestial
 const AMBER_NOTES = [293.66, 369.99, 440.0, 493.88, 554.37, 659.25, 587.33, 440.0];
 const CYAN_NOTES = [587.33, 880.0, 739.99, 1108.73, 987.77, 1318.51, 880.0, 1174.66];
-const STEP_SEC = 0.34;
+const STEP_SEC = 0.52;
 
 export class HorologyAudio {
   private ctx: AudioContext | null = null;
@@ -301,8 +301,25 @@ export class HorologyAudio {
     this.unlock();
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
-    playTone(this.ctx, this.reverb, 293.66, 'sine', t, 0.72, 0.18, 587.33);
-    playTone(this.ctx, this.reverb, 440.0, 'sine', t + 0.08, 0.75, 0.15, 880.0);
+    playTone(this.ctx, this.reverb, 293.66, 'sine', t, 1.15, 0.18, 587.33);
+    playTone(this.ctx, this.reverb, 440.0, 'sine', t + 0.14, 1.25, 0.15, 880.0);
+  }
+
+  /** Warm harmonic bell chord as broken ivory piers rise out of golden clouds in the 3D cold open. */
+  astralIntroChord() {
+    if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const chord = [146.83, 220.0, 293.66, 369.99, 440.0, 587.33];
+    chord.forEach((f, i) => {
+      playTone(this.ctx!, this.reverb, f, i < 2 ? 'sine' : 'triangle', t + i * 0.085, 1.45, 0.16);
+    });
+  }
+
+  /** Luminous golden weld chime when the cold-open camera cranes into the optical sweet spot. */
+  opticalIntroChime() {
+    if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
+    playFovealLockBell(this.ctx, this.master, this.reverb);
+    playWeldClasp(this.ctx, this.master, this.reverb, 1);
   }
 
   armillaryLock(stageIdx: 0 | 1 | 2) {

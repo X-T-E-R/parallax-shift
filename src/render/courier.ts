@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { SIGHTLINE_RAYS, type Sightline, type WeldEdge } from '../core/types';
+import { AngleTween, ScalarTween, shortestAngleRad, smoothstep01 } from '../core/easing';
 import type { Palette } from './materials';
 
-const STEP_DURATION = 0.27;
+export const STEP_DURATION = 0.44; // 440ms calm Monument Valley tile-to-tile stride
+export const TURN_DURATION = 1.1; // 1.1s cubicInOut character yaw interpolation
 
 function shortestYawDelta(from: number, to: number): number {
-  let d = ((to - from + Math.PI) % (Math.PI * 2)) - Math.PI;
-  if (d < -Math.PI) d += Math.PI * 2;
-  return d;
+  return shortestAngleRad(from, to);
 }
 
 /**
@@ -89,7 +89,8 @@ interface HopState {
   welded: boolean;
   rippleFired: boolean;
   seamPos: THREE.Vector3;
-  targetYaw: number;
+  yawTween: AngleTween;
+  pitchTween: ScalarTween;
 }
 
 interface SeamRipple {
@@ -168,7 +169,8 @@ export class CourierActors {
       welded: false,
       rippleFired: true,
       seamPos: new THREE.Vector3(),
-      targetYaw: 0,
+      yawTween: new AngleTween(0, TURN_DURATION),
+      pitchTween: new ScalarTween(0, 0.55),
     });
     this.cHop = mkHop();
     this.tHop = mkHop();
@@ -269,7 +271,8 @@ export class CourierActors {
     this.cHop.glideEnd.copy(courierPos);
     this.cHop.t = 1;
     this.cHop.welded = false;
-    this.cHop.targetYaw = greetYaw;
+    this.cHop.yawTween.snap(greetYaw);
+    this.cHop.pitchTween.snap(0);
     this.courierBody.rotation.set(0, greetYaw, 0);
 
     this.twin.visible = twinPos !== null;
@@ -281,7 +284,8 @@ export class CourierActors {
       this.tHop.glideEnd.copy(twinPos);
       this.tHop.t = 1;
       this.tHop.welded = false;
-      this.tHop.targetYaw = cameraTheta + 0.26;
+      this.tHop.yawTween.snap(cameraTheta + 0.26);
+      this.tHop.pitchTween.snap(0);
       this.twinBody.rotation.set(0, cameraTheta + 0.26, 0);
     }
   }
@@ -300,7 +304,7 @@ export class CourierActors {
     const dx = stepDir ? (isTwin ? -stepDir[0] : stepDir[0]) : targetPos.x - hop.to.x;
     const dz = stepDir ? stepDir[1] : targetPos.z - hop.to.z;
     if (Math.hypot(dx, dz) > 0.001) {
-      hop.targetYaw = Math.atan2(dx, dz);
+      hop.yawTween.setTarget(Math.atan2(dx, dz), TURN_DURATION);
     }
 
     const startWorld = hop.t < 1 ? hop.to.clone() : grp.position.clone();
@@ -333,7 +337,7 @@ export class CourierActors {
   }
 
   celebrate() {
-    this.celebrateTimer = 0.95;
+    this.celebrateTimer = 1.25;
     this.spawnSeamRipple(this.courier.position.clone().setY(this.courier.position.y + 0.03));
   }
 
@@ -381,9 +385,9 @@ export class CourierActors {
 
   update(dt: number, time: number, cameraTheta: number, stepsTaken: number) {
     this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
-    const cheerBoost = this.celebrateTimer > 0 ? Math.sin((this.celebrateTimer / 0.75) * Math.PI) : 0;
-    // Protagonist lantern is ALWAYS warm candle-gold for solitary-lantern contrast against cyan star-sea!
-    const flicker = 0.93 + Math.sin(time * 9.1) * 0.045 + Math.cos(time * 15.3) * 0.025 + cheerBoost * 0.45;
+    const cheerBoost = this.celebrateTimer > 0 ? Math.sin((this.celebrateTimer / 1.25) * Math.PI) : 0;
+    // Calm 8s candle-gold breath (zero high-frequency flicker!)
+    const flicker = 0.95 + Math.sin(time * 0.82) * 0.032 + Math.cos(time * 1.18) * 0.016 + cheerBoost * 0.38;
     this.palette.courierCore.color.set('#ffc452');
     this.palette.courierCore.emissive.set('#ff9614');
     this.palette.courierCore.emissiveIntensity = 2.0 * flicker;
@@ -402,24 +406,22 @@ export class CourierActors {
 
       if (hop.t >= 1) {
         if (stepsTaken === 0) {
-          // Before walking, gently greet camera in 3/4 front view as player orbits
-          hop.targetYaw = cameraTheta + greetBias;
+          hop.yawTween.setTarget(cameraTheta + greetBias, TURN_DURATION);
         } else {
-          // Never leave character stiffly showing the back of their head (>100 deg away) when idle
-          const diffCam = shortestYawDelta(cameraTheta, hop.targetYaw);
+          const diffCam = shortestYawDelta(cameraTheta, hop.yawTween.target);
           if (Math.abs(diffCam) > 1.72) {
-            hop.targetYaw = cameraTheta + (diffCam >= 0 ? 0.65 : -0.65);
+            hop.yawTween.setTarget(cameraTheta + (diffCam >= 0 ? 0.65 : -0.65), TURN_DURATION);
           }
         }
       }
 
-      body.rotation.y += shortestYawDelta(body.rotation.y, hop.targetYaw) * Math.min(1, dt * 10.5);
+      body.rotation.y = hop.yawTween.update(dt);
 
       if (hop.t < 1) {
         hop.t = Math.min(1, hop.t + dt / STEP_DURATION);
-        const ease = hop.t < 0.5 ? 2 * hop.t * hop.t : 1 - Math.pow(-2 * hop.t + 2, 2) / 2;
+        const ease = smoothstep01(hop.t);
 
-        if (hop.welded && !hop.rippleFired && hop.t >= 0.46) {
+        if (hop.welded && !hop.rippleFired && hop.t >= 0.48) {
           hop.rippleFired = true;
           this.spawnSeamRipple(hop.seamPos);
         }
@@ -427,19 +429,22 @@ export class CourierActors {
         if (hop.t >= 1) {
           grp.position.copy(hop.to);
           body.position.y = 0;
+          hop.pitchTween.snap(0);
           body.rotation.x = 0;
           body.rotation.z = 0;
         } else {
           grp.position.lerpVectors(hop.glideStart, hop.glideEnd, ease);
-          body.position.y = Math.sin(hop.t * Math.PI) * 0.11;
-          body.rotation.x = Math.sin(hop.t * Math.PI) * 0.12;
-          body.rotation.z = Math.sin(hop.t * Math.PI * 2) * 0.11;
+          const footArc = Math.sin(ease * Math.PI);
+          body.position.y = footArc * 0.092;
+          body.rotation.x = footArc * 0.085;
+          body.rotation.z = Math.sin(ease * Math.PI * 2) * 0.068;
         }
       } else {
-        const cheerHop = phaseOff === 0 ? cheerBoost * 0.16 : 0;
-        body.position.y = Math.sin(time * 2.4 + phaseOff) * 0.008 + cheerHop;
-        body.rotation.x *= Math.max(0, 1 - dt * 10);
-        body.rotation.z = Math.sin(time * 1.8 + phaseOff) * 0.022 - cheerHop * 0.35;
+        const cheerHop = phaseOff === 0 ? cheerBoost * 0.14 : 0;
+        body.position.y = Math.sin(time * 0.92 + phaseOff) * 0.006 + cheerHop;
+        hop.pitchTween.setTarget(0, 0.55);
+        body.rotation.x = hop.pitchTween.update(dt);
+        body.rotation.z = Math.sin(time * 0.72 + phaseOff) * 0.015 - cheerHop * 0.24;
       }
     };
 
@@ -449,7 +454,7 @@ export class CourierActors {
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       const r = this.ripples[i];
       r.age += dt;
-      const u = r.age / 0.52;
+      const u = r.age / 0.95;
       if (u >= 1) {
         this.fxGroup.remove(r.ring, r.sparks);
         r.ring.geometry.dispose();

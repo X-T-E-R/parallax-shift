@@ -131,6 +131,7 @@ export function buildChapterArchitecture(
 
     const sub = new THREE.Group();
     sub.position.set(tx, ty, tz);
+    sub.userData.ownerX = tx;
 
     const upper = new THREE.Mesh(CORBEL_TOP_GEO, p.stoneArch);
     upper.position.y = -0.35;
@@ -169,6 +170,7 @@ export function buildChapterArchitecture(
 
       const archGrp = new THREE.Group();
       archGrp.position.set(mx, ty, mz);
+      archGrp.userData.ownerX = mx;
       if (dz !== 0) archGrp.rotation.y = Math.PI / 2;
 
       // Left & right solid spandrel haunch piers framing an open Roman arch opening
@@ -232,6 +234,7 @@ export function buildChapterArchitecture(
       const shaft = new THREE.Mesh(COL_SHAFT_GEO, p.stoneArch);
       shaft.scale.set(1, segH, 1);
       shaft.position.set(tx, midY, tz);
+      shaft.userData.ownerX = tx;
       shaft.castShadow = true;
       shaft.receiveShadow = true;
       group.add(shaft);
@@ -239,6 +242,7 @@ export function buildChapterArchitecture(
       if (segmentsBuilt % 2 === 0) {
         const ring = new THREE.Mesh(COL_RING_GEO, p.brass);
         ring.position.set(tx, curY - 0.04, tz);
+        ring.userData.ownerX = tx;
         group.add(ring);
       }
 
@@ -253,6 +257,7 @@ export function buildChapterArchitecture(
     if (reachedPlinth && segmentsBuilt > 0) {
       const base = new THREE.Mesh(COL_BASE_GEO, p.stoneTrim);
       base.position.set(tx, plinthY + 0.11, tz);
+      base.userData.ownerX = tx;
       base.receiveShadow = true;
       group.add(base);
     } else if (segmentsBuilt > 0 || t.kind === 'pillar') {
@@ -265,8 +270,10 @@ export function buildChapterArchitecture(
       if (isBoxSightlineSafe(finBox, corridors, t.pos)) {
         const cone = new THREE.Mesh(FINIAL_CONE_GEO, p.stoneArch);
         cone.position.set(tx, dropY - 0.2, tz);
+        cone.userData.ownerX = tx;
         const bob = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), p.brass);
         bob.position.set(tx, dropY - 0.45, tz);
+        bob.userData.ownerX = tx;
         group.add(cone, bob);
       }
     }

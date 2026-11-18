@@ -62,6 +62,7 @@ export interface FovealSignifierRig {
     theta: number,
     alignStrength: number,
     hoveredTileId: string | null,
+    introFlashBoost?: number,
   ) => FovealTelemetry;
 }
 
@@ -314,7 +315,7 @@ export function createFovealSignifierRig(_palette: Palette): FovealSignifierRig 
       });
     },
 
-    update(_dt, time, chapter, state, resolved, theta, alignStrength, hoveredTileId) {
+    update(_dt, time, chapter, state, resolved, theta, alignStrength, hoveredTileId, introFlashBoost = 0) {
       const nearS = nearestSightlineFromTheta(theta);
       const stateSig = `${chapter.index}|${nearS}|${state.isOrtho ? 1 : 0}|${state.prismInverted ? 1 : 0}|${state.turntables.join(',')}|${state.sealUnlocked ? 1 : 0}`;
       if (stateSig !== cachedKey) {
@@ -322,20 +323,20 @@ export function createFovealSignifierRig(_palette: Palette): FovealSignifierRig 
         rebuildSeamCache(chapter, state, resolved, nearS);
       }
 
-      // Sync world-space hit spheres & glowing 3D rivet/ring signifiers on Prisms & Levers
+      // Sync world-space hit spheres & calm 5s-breathing 3D rivet/ring signifiers on Prisms & Levers
       const worldCenter = new THREE.Vector3();
       for (const entry of propEntries) {
         const armed = state.playerTileId === entry.tileId || hoveredTileId === entry.tileId;
-        const pulse = 0.78 + 0.22 * Math.sin(time * (armed ? 5.2 : 2.8));
+        const pulse = 0.84 + 0.16 * Math.sin(time * (armed ? 1.35 : 0.85));
         if (entry.kind === 'prism') {
-          entry.ringGrp.rotation.y = time * (armed ? 1.5 : 0.55);
+          entry.ringGrp.rotation.y = time * (armed ? 0.36 : 0.16);
           entry.mat.color.set(state.prismInverted ? '#ffc44d' : '#6be8ff');
           entry.mat.emissive.set(state.prismInverted ? '#e07d0c' : '#199cb8');
         } else {
-          entry.ringGrp.rotation.z = time * (armed ? 1.4 : 0.45);
+          entry.ringGrp.rotation.z = time * (armed ? 0.32 : 0.14);
         }
-        entry.mat.emissiveIntensity = (armed ? 1.95 : 1.15) * pulse;
-        entry.mat.opacity = armed ? 0.96 : 0.68;
+        entry.mat.emissiveIntensity = (armed ? 1.85 : 1.15) * pulse;
+        entry.mat.opacity = armed ? 0.95 : 0.68;
 
         const targetAnchor =
           entry.kind === 'prism'
@@ -364,23 +365,24 @@ export function createFovealSignifierRig(_palette: Palette): FovealSignifierRig 
       const locked = alignStrength >= 0.88;
       seamHitGroup.visible = alignStrength > 0.35;
 
-      const breath = 0.82 + 0.18 * Math.sin(time * 4.4);
-      convergeMat.opacity = approach * (locked ? 0.48 : 0.92) * breath;
-      convergeMat.emissiveIntensity = 1.32 + approach * 0.72;
+      const breath = 0.86 + 0.14 * Math.sin(time * 1.1);
+      convergeMat.opacity = Math.min(1, approach * (locked ? 0.52 : 0.9) * breath + introFlashBoost * 0.45);
+      convergeMat.emissiveIntensity = 1.32 + approach * 0.68 + introFlashBoost * 0.85;
 
       const lockAlpha = THREE.MathUtils.clamp((alignStrength - 0.18) / 0.68, 0, 1);
-      lockGoldMat.opacity = lockAlpha * (0.88 + 0.12 * breath);
-      lockGoldMat.emissiveIntensity = 1.68 + lockAlpha * 0.48 * breath;
+      lockGoldMat.opacity = Math.min(1, lockAlpha * (0.88 + 0.12 * breath) + introFlashBoost * 0.35);
+      lockGoldMat.emissiveIntensity = 1.68 + lockAlpha * 0.45 * breath + introFlashBoost * 1.1;
 
       const spread = (1 - approach) * 0.38 + (locked ? 0.04 : 0.1);
       for (const node of cachedSeamNodes) {
         node.runeA.position.copy(node.pA).lerp(node.pB, 0.5 - spread);
         node.runeB.position.copy(node.pA).lerp(node.pB, 0.5 + spread);
-        node.runeA.rotation.y = time * 1.15;
-        node.runeB.rotation.y = -time * 1.15 + Math.PI;
-        const lockScale = 0.88 + lockAlpha * 0.14 + (locked ? 0.03 * Math.sin(time * 5.0) : 0);
+        node.runeA.rotation.y = time * 0.38;
+        node.runeB.rotation.y = -time * 0.38 + Math.PI;
+        const lockScale =
+          0.88 + lockAlpha * 0.14 + introFlashBoost * 0.18 + (locked ? 0.024 * Math.sin(time * 1.2) : 0);
         node.lockRing.scale.setScalar(lockScale);
-        node.lockRing.rotation.y = locked ? Math.round(time * 0.001) : time * 0.8;
+        node.lockRing.rotation.y = locked ? 0 : time * 0.25;
       }
 
       const mid0 = cachedSeamNodes[0].pA.clone().lerp(cachedSeamNodes[0].pB, 0.5);

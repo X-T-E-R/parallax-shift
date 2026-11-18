@@ -123,10 +123,10 @@ export function createCelestialSky(haloTex: THREE.Texture, cloudTex: THREE.Textu
         sky = mix(sky, cMid, smoothstep(0.32, 0.68, el));
         sky = mix(sky, cTop, smoothstep(0.64, 0.98, el));
 
-        // Drifting dual-layer nebula & cloud sea (rushes downward when ascending through clouds!)
+        // Drifting dual-layer nebula & cloud sea (60s-90s glacial observatory drift!)
         float rushY = uCloudVeil * 1.4;
-        vec2 cloudUv1 = vec2(az * 1.4 + uTime * 0.018, el * 3.2 - uTime * 0.006 + rushY);
-        vec2 cloudUv2 = vec2(az * 2.3 - uTime * 0.012, el * 4.5 + 1.4 + rushY * 1.6);
+        vec2 cloudUv1 = vec2(az * 1.4 + uTime * 0.0055, el * 3.2 - uTime * 0.002 + rushY);
+        vec2 cloudUv2 = vec2(az * 2.3 - uTime * 0.004, el * 4.5 + 1.4 + rushY * 1.6);
         float n1 = fbm(cloudUv1);
         float n2 = fbm(cloudUv2);
         float cloudBand = smoothstep(0.05, 0.42, el) * (1.0 - smoothstep(0.45, 0.85, el));
@@ -147,7 +147,7 @@ export function createCelestialSky(haloTex: THREE.Texture, cloudTex: THREE.Textu
         float starThresh = mix(0.90, 0.84, alt);
         if (sh > starThresh && el > 0.24) {
           float d = length(starFrac);
-          float twinkle = 0.62 + 0.38 * sin(uTime * 2.2 + sh * 44.0);
+          float twinkle = 0.72 + 0.28 * sin(uTime * 0.68 + sh * 44.0);
           float star = smoothstep(0.085, 0.006, d) * twinkle * smoothstep(0.24, 0.70, el);
           vec3 starCol = mix(vec3(1.0, 0.88, 0.62), vec3(0.72, 0.96, 1.0), uSpecMix * (1.0 - alt * 0.35));
           sky += starCol * star * mix(0.62, 0.82, alt);
@@ -216,7 +216,7 @@ export function createCelestialSky(haloTex: THREE.Texture, cloudTex: THREE.Textu
     const sc = 5.8 + (i % 3) * 2.2;
     sp.scale.set(sc * 1.5, sc * 0.62, 1);
     mistGroup.add(sp);
-    mistSprites.push({ sp, baseAngle, rad, speed: 0.025 + (i % 3) * 0.008, baseY });
+    mistSprites.push({ sp, baseAngle, rad, speed: 0.007 + (i % 3) * 0.0025, baseY });
   }
 
   const count = 140;
@@ -278,7 +278,7 @@ export function createCelestialSky(haloTex: THREE.Texture, cloudTex: THREE.Textu
         const a = m.baseAngle + time * m.speed;
         m.sp.position.x = Math.cos(a) * m.rad;
         m.sp.position.z = Math.sin(a) * m.rad;
-        m.sp.position.y = m.baseY + Math.sin(time * 0.5 + i) * 0.18 + cloudVeil * 2.6;
+        m.sp.position.y = m.baseY + Math.sin(time * 0.22 + i) * 0.14 + cloudVeil * 2.6;
         const sm = m.sp.material as THREE.SpriteMaterial;
         const even = i % 2 === 0;
         if (altitude < 0.5) {
@@ -290,8 +290,8 @@ export function createCelestialSky(haloTex: THREE.Texture, cloudTex: THREE.Textu
         sm.opacity = 0.16 + cloudVeil * 0.22;
       }
 
-      motes.rotation.y = time * 0.038 + specMix * 0.35 + altitude * 0.4;
-      motes.position.y += (Math.sin(time * 0.6) * 0.12 - cloudVeil * 1.4 - motes.position.y) * 0.12;
+      motes.rotation.y = time * 0.014 + specMix * 0.2 + altitude * 0.3;
+      motes.position.y = Math.sin(time * 0.24) * 0.1 - cloudVeil * 1.4;
     },
   };
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SIGHTLINE_THETA, type Sightline, type Vec3 } from '../core/types';
+import { AngleTween, ScalarTween } from '../core/easing';
 import type { ArmillaryMilestones } from '../core/expeditionArc';
 import type { Palette } from './materials';
 
@@ -75,33 +76,30 @@ export function buildMeridianHintBeacon(
 
   disablePicking(group);
 
-  let alpha = 0;
-  let curYaw = 0;
+  const alphaTween = new ScalarTween(0, 0.9);
+  const yawTween = new AngleTween(0, 1.1);
 
   return {
     group,
     update(dt, time, sightline) {
-      const targetAlpha = sightline !== null ? 1 : 0;
-      alpha += (targetAlpha - alpha) * Math.min(1, dt * 8.5);
+      alphaTween.setTarget(sightline !== null ? 1 : 0, 0.9);
+      const alpha = alphaTween.update(dt);
       if (alpha < 0.01 && sightline === null) {
         group.visible = false;
         return;
       }
       group.visible = true;
       if (sightline !== null) {
-        const targetYaw = SIGHTLINE_THETA[sightline];
-        let d = ((targetYaw - curYaw + Math.PI) % (Math.PI * 2)) - Math.PI;
-        if (d < -Math.PI) d += Math.PI * 2;
-        curYaw += d * Math.min(1, dt * 12);
+        yawTween.setTarget(SIGHTLINE_THETA[sightline], 1.1);
       }
-      group.rotation.y = curYaw;
+      group.rotation.y = yawTween.update(dt);
 
-      const pulse = 0.72 + 0.28 * Math.sin(time * 4.2);
-      glowMat.opacity = alpha * (0.78 + 0.18 * pulse);
-      glowMat.emissiveIntensity = 1.45 + 0.55 * pulse;
-      pointer.position.y = 0.28 + Math.sin(time * 3.2) * 0.05;
-      diamond.rotation.y = time * 1.8;
-      halo.rotation.z = time * 1.1;
+      const pulse = 0.78 + 0.22 * Math.sin(time * 1.15);
+      glowMat.opacity = alpha * (0.8 + 0.16 * pulse);
+      glowMat.emissiveIntensity = 1.5 + 0.45 * pulse;
+      pointer.position.y = 0.28 + Math.sin(time * 1.05) * 0.04;
+      diamond.rotation.y = time * 0.42;
+      halo.rotation.z = time * 0.28;
     },
   };
 }
@@ -133,21 +131,21 @@ export function buildGrandArmillaryRings(
       radius: baseRadius * 0.94,
       tube: 0.042,
       lockRot: new THREE.Euler(1.12, 0.32, -0.34),
-      spinVel: [0.16, 0.22, -0.09] as const,
+      spinVel: [0.048, 0.064, -0.032] as const,
       jewelHex: '#ffb938',
     },
     {
       radius: baseRadius * 1.04,
       tube: 0.048,
       lockRot: new THREE.Euler(0.96, -0.48, 0.38),
-      spinVel: [-0.13, -0.19, 0.11] as const,
+      spinVel: [-0.042, -0.058, 0.036] as const,
       jewelHex: '#4fe4ff',
     },
     {
       radius: baseRadius * 1.14,
       tube: 0.055,
       lockRot: new THREE.Euler(1.24, 0.78, 0.26),
-      spinVel: [0.09, 0.15, -0.14] as const,
+      spinVel: [0.034, 0.052, -0.044] as const,
       jewelHex: '#ffd25a',
     },
   ];
@@ -199,6 +197,11 @@ export function buildGrandArmillaryRings(
       cfg,
       flash: 0,
       wasLocked: false,
+      rotX: new AngleTween(holder.rotation.x, 1.15),
+      rotY: new AngleTween(holder.rotation.y, 1.15),
+      rotZ: new AngleTween(holder.rotation.z, 1.15),
+      emiTween: new ScalarTween(0.05, 1.1),
+      jewelTween: new ScalarTween(0.25, 1.1),
     };
   });
 
@@ -234,7 +237,7 @@ export function buildGrandArmillaryRings(
 
   disablePicking(group);
 
-  let beamAlpha = 0;
+  const beamTween = new ScalarTween(0, 1.25);
 
   return {
     group,
@@ -243,43 +246,49 @@ export function buildGrandArmillaryRings(
         const locked = milestones[idx];
         if (locked && !entry.wasLocked) {
           entry.flash = 1;
+          entry.rotX.snap(entry.holder.rotation.x);
+          entry.rotY.snap(entry.holder.rotation.y);
+          entry.rotZ.snap(entry.holder.rotation.z);
+          entry.rotX.setTarget(entry.cfg.lockRot.x, 1.2);
+          entry.rotY.setTarget(entry.cfg.lockRot.y, 1.2);
+          entry.rotZ.setTarget(entry.cfg.lockRot.z, 1.2);
         }
         entry.wasLocked = locked;
-        entry.flash = Math.max(0, entry.flash - dt * 1.8);
+        entry.flash = Math.max(0, entry.flash - dt * 0.9);
 
         if (won) {
           const dir = idx % 2 === 0 ? 1 : -1;
-          entry.holder.rotation.z += dt * (0.65 + idx * 0.18) * dir;
-          entry.holder.rotation.y += dt * 0.28 * dir;
+          entry.holder.rotation.z += dt * (0.24 + idx * 0.07) * dir;
+          entry.holder.rotation.y += dt * 0.12 * dir;
         } else if (locked) {
-          const k = Math.min(1, dt * 8.5);
-          entry.holder.rotation.x += (entry.cfg.lockRot.x - entry.holder.rotation.x) * k;
-          entry.holder.rotation.y += (entry.cfg.lockRot.y - entry.holder.rotation.y) * k;
-          entry.holder.rotation.z += (entry.cfg.lockRot.z - entry.holder.rotation.z) * k;
+          entry.holder.rotation.x = entry.rotX.update(dt);
+          entry.holder.rotation.y = entry.rotY.update(dt);
+          entry.holder.rotation.z = entry.rotZ.update(dt);
         } else {
           entry.holder.rotation.x += dt * entry.cfg.spinVel[0];
           entry.holder.rotation.y += dt * entry.cfg.spinVel[1];
           entry.holder.rotation.z += dt * entry.cfg.spinVel[2];
         }
 
-        const targetEmi = locked ? 0.34 + entry.flash * 0.85 + (won ? 0.22 : 0) : 0.04;
-        entry.rimMat.emissiveIntensity += (targetEmi - entry.rimMat.emissiveIntensity) * Math.min(1, dt * 8);
-        const targetJewel = locked ? 1.55 + entry.flash * 1.1 + Math.sin(time * 3.6 + idx) * 0.18 : 0.22;
-        entry.jewelMat.emissiveIntensity += (targetJewel - entry.jewelMat.emissiveIntensity) * Math.min(1, dt * 8);
+        entry.emiTween.setTarget(locked ? 0.36 + (won ? 0.22 : 0) : 0.04, 1.1);
+        entry.rimMat.emissiveIntensity = entry.emiTween.update(dt) + entry.flash * 0.72;
+        entry.jewelTween.setTarget(locked ? 1.55 : 0.22, 1.1);
+        entry.jewelMat.emissiveIntensity =
+          entry.jewelTween.update(dt) + entry.flash * 0.9 + (locked ? Math.sin(time * 1.1 + idx) * 0.14 : 0);
 
         for (const j of entry.jewels) {
-          j.rotation.z = time * (locked ? 2.2 : 0.6);
+          j.rotation.z = time * (locked ? 0.55 : 0.2);
         }
       });
 
-      const targetBeam = won ? 1 : 0;
-      beamAlpha += (targetBeam - beamAlpha) * Math.min(1, dt * 5.5);
+      beamTween.setTarget(won ? 1 : 0, 1.25);
+      const beamAlpha = beamTween.update(dt);
       beamGroup.visible = beamAlpha > 0.01;
       if (beamGroup.visible) {
-        coreBeamMat.opacity = beamAlpha * (0.38 + 0.08 * Math.sin(time * 5.0));
+        coreBeamMat.opacity = beamAlpha * (0.38 + 0.06 * Math.sin(time * 1.2));
         outerBeamMat.opacity = beamAlpha * 0.18;
-        crownHalo.position.y = 0.6 + ((time * 1.8) % 4.5);
-        const sc = 1 + ((time * 1.8) % 4.5) * 0.25;
+        crownHalo.position.y = 0.6 + ((time * 0.85) % 4.5);
+        const sc = 1 + ((time * 0.85) % 4.5) * 0.22;
         crownHalo.scale.set(sc, sc, 1);
       }
     },
