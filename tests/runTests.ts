@@ -2,9 +2,21 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { CHAPTERS } from '../src/core/chaptersB';
-import { applySolverAction, solveChapter } from '../src/core/solver';
+import { CHAPTER_0, CHAPTERS } from '../src/core/chaptersB';
+import { applySolverAction, findNextHintSightline, solveChapter } from '../src/core/solver';
 import { createInitialState, findShortestStepDirs, tryShift, tryStep } from '../src/core/actions';
+import {
+  advanceHintStage,
+  chapterAltitude,
+  computeArmillaryMilestones,
+  computeLedgerSummary,
+  createExpeditionProgress,
+  isChapterUnlocked,
+  isSpectrumBadgeVisible,
+  recordChapterClear,
+  resetHintStage,
+  setJudgeMode,
+} from '../src/core/expeditionArc';
 import { computeWeldsForSightline } from '../src/core/topology';
 import { rankForShifts, vecKey, type Sightline } from '../src/core/types';
 import { ProjectionCameraRig, computeChapterFraming } from '../src/render/camera';
@@ -23,13 +35,85 @@ function walkFiles(dir: string, exts: string[], out: string[] = []): string[] {
   return out;
 }
 
-console.log('=== PARALLAX SHIFT · Automated Verification Suite ===\n');
+console.log('=== PARALLAX SHIFT · R4 Automated Verification Suite ===\n');
+
+// 0. R4 Act 0 Playable Title (CHAPTER_0) & Expedition Arc State Machine Verification
+{
+  assert.equal(CHAPTER_0.tiles.length, 5, 'CHAPTER_0 playable title must be a 5-tile severed span');
+  assert.equal(CHAPTER_0.initialSightline, 0, 'CHAPTER_0 must start pre-aligned to SE · 045°');
+  const sol0 = solveChapter(CHAPTER_0, 4);
+  assert.equal(sol0.solvable, true, 'CHAPTER_0 must be deterministically solvable');
+  assert.equal(sol0.minShifts, 1, 'CHAPTER_0 must solve in exactly 1 Shift');
+
+  const init0 = createInitialState(CHAPTER_0);
+  for (const s of [1, 2, 3] as Sightline[]) {
+    assert.equal(computeWeldsForSightline(CHAPTER_0, init0, s, true).length, 0, `CHAPTER_0 must have 0 welds at sightline ${s}`);
+  }
+  const shifted0 = tryShift(CHAPTER_0, init0);
+  assert.ok(shifted0.ok);
+  let cur0 = shifted0.state;
+  for (let i = 0; i < 4; i++) {
+    const step = tryStep(CHAPTER_0, cur0, 1, 0);
+    assert.ok(step.ok, `CHAPTER_0 auto-trot step ${i + 1} failed`);
+    cur0 = step.state;
+  }
+  assert.equal(cur0.won, true, '4 straight steps across welded CHAPTER_0 must reach goal beacon');
+
+  // Verify CHAPTER_0 right-2/3 framing keeps diorama clear of left-1/3 title plaque
+  const rig0 = new ProjectionCameraRig(null, { onOrbitSightline: () => true });
+  rig0.setAspect(1920 / 1080);
+  const f0 = computeChapterFraming(CHAPTER_0, 1920 / 1080);
+  rig0.frameChapter(f0.center, f0.halfHeight, 0, true);
+  rig0.syncState(0, false, true);
+  rig0.update(0.016);
+  for (const t of CHAPTER_0.tiles) {
+    const ndc = new THREE.Vector3(t.pos[0], t.pos[1], t.pos[2])
+      .applyMatrix4(rig0.camera.matrixWorldInverse)
+      .applyMatrix4(rig0.camera.projectionMatrix);
+    assert.ok(
+      ndc.x > -0.15 && ndc.x < 0.85,
+      `CHAPTER_0 tile ${t.id} must sit in right 2/3 clear of left title panel, got NDC.x=${ndc.x.toFixed(3)}`,
+    );
+  }
+
+  // Verify ExpeditionProgress pure state machine
+  let prog = createExpeditionProgress(false);
+  assert.equal(prog.flowState, 'playable_title');
+  assert.equal(prog.judgeUnlocked, false);
+  assert.equal(prog.maxUnlockedChapter, 1);
+  assert.equal(isChapterUnlocked(prog, 1), true);
+  assert.equal(isChapterUnlocked(prog, 2), false);
+  assert.equal(isSpectrumBadgeVisible(prog, 1), false);
+  assert.equal(isSpectrumBadgeVisible(prog, 3), false);
+  assert.equal(isSpectrumBadgeVisible(prog, 4), true);
+  assert.equal(chapterAltitude(0), 0);
+  assert.equal(chapterAltitude(1), 0);
+  assert.equal(chapterAltitude(8), 1);
+
+  prog = advanceHintStage(prog);
+  assert.equal(prog.hintStage, 1);
+  prog = advanceHintStage(prog);
+  assert.equal(prog.hintStage, 2);
+  prog = resetHintStage(prog);
+  assert.equal(prog.hintStage, 0);
+
+  prog = recordChapterClear(prog, 1, 1);
+  assert.equal(prog.maxUnlockedChapter, 2);
+  assert.equal(isChapterUnlocked(prog, 2), true);
+  assert.equal(isChapterUnlocked(prog, 3), false);
+
+  const judgeProg = setJudgeMode(prog, true);
+  assert.equal(judgeProg.judgeUnlocked, true);
+  assert.equal(isChapterUnlocked(judgeProg, 8), true);
+  assert.equal(isSpectrumBadgeVisible(judgeProg, 1), true);
+
+  console.log('  PASS  CH.00 Playable Title (5-stone 1-Shift span) & ExpeditionArc state machine verified');
+}
 
 // 1. Deterministic solvability, strict S-rank optimal Shift lock & real beamTiles check across all 8 chapters
 assert.equal(CHAPTERS.length, 8, 'Must contain exactly 8 handcrafted chapters');
 
 for (const ch of CHAPTERS) {
-  // Verify every emitter beamTile hits an existing real non-pillar floor tile (no phantom air pads!)
   const realWalkableKeys = new Set(ch.tiles.filter((t) => t.kind !== 'pillar').map((t) => vecKey(t.pos)));
   for (const em of ch.emitters ?? []) {
     for (const bt of em.beamTiles) {
@@ -39,6 +123,11 @@ for (const ch of CHAPTERS) {
       );
     }
   }
+
+  assert.ok(
+    !/045°|135°|225°|315°/.test(ch.hint),
+    `[${ch.code}] Stage-2 hint must use spatial imagery rather than raw degree spoilers: "${ch.hint}"`,
+  );
 
   const sol = solveChapter(ch, 8);
   assert.ok(sol.solvable, `[${ch.code} ${ch.title}] Must have at least one deterministic solution!`);
@@ -52,12 +141,20 @@ for (const ch of CHAPTERS) {
     `[${ch.code} ${ch.title}] Exact optimal minShifts (${sol.minShifts}) must equal S-Rank par (${ch.parShifts[0]}) — zero shortcut bypasses allowed!`,
   );
 
-  // Replay every action from initial state to verify end-to-end determinism
   let st = createInitialState(ch);
+  let sawRing1 = false;
+  let sawRing2 = false;
+  let sawRing3 = false;
   for (const act of sol.actions) {
     const out = applySolverAction(ch, st, act);
     assert.ok(out.ok, `[${ch.code}] Replay action failed: ${JSON.stringify(act)}`);
     st = out.state;
+    if (ch.index === 8) {
+      const m = computeArmillaryMilestones(ch, st);
+      if (m[0] && !m[1] && !m[2]) sawRing1 = true;
+      if (m[0] && m[1] && !m[2]) sawRing2 = true;
+      if (m[0] && m[1] && m[2]) sawRing3 = true;
+    }
   }
   assert.equal(st.won, true, `[${ch.code}] Replay did not reach won=true!`);
   assert.equal(rankForShifts(st.shiftsUsed, ch.parShifts), 'S', `[${ch.code}] Optimal replay must earn S medal!`);
@@ -73,10 +170,28 @@ for (const ch of CHAPTERS) {
   if (ch.index === 6) {
     assert.equal(st.sealUnlocked, true, `[${ch.code}] Must unlock Mirror Twin Seal Gate!`);
   }
+  if (ch.index === 8) {
+    assert.ok(
+      sawRing1 && sawRing2 && sawRing3,
+      '[CH.08] Optimal playthrough must sequentially lock Ring I -> Ring II -> Ring III!',
+    );
+  }
 
   console.log(
     `  PASS  ${ch.code} · ${ch.title.padEnd(24)} | minShifts=${sol.minShifts} (Par S=${ch.parShifts[0]}) | actions=${sol.totalActions} | states=${sol.exploredStates}`,
   );
+}
+
+// Verify Stage-1 Hint sightline solver & Ledger honorific calculation
+{
+  const ch1 = CHAPTERS[0];
+  assert.equal(findNextHintSightline(ch1, createInitialState(ch1)), 0, 'CH.01 Stage-1 hint must target SE · 045°');
+  const perfectBest: Record<number, number> = {};
+  for (const ch of CHAPTERS) perfectBest[ch.index] = ch.parShifts[0];
+  const ledger = computeLedgerSummary(CHAPTERS, perfectBest);
+  assert.equal(ledger.sCount, 8);
+  assert.equal(ledger.totalShifts, ledger.totalPar);
+  assert.equal(ledger.honorific, 'SOVEREIGN GRAND HOROLOGIST');
 }
 
 // 2. Verify 4-sightline camera framing envelope (zero top clipping & zero bottom HUD bar collision across all 8 chapters!)

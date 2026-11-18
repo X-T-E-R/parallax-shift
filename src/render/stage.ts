@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { activeSpectrum, type ActionOutcome, type ChapterDef, type GameState, type Sightline } from '../core/types';
+import { chapterAltitude, computeArmillaryMilestones } from '../core/expeditionArc';
 import { eclipsedEmitterIds, resolveTiles } from '../core/topology';
 import { createPalette, type Palette } from './materials';
 import {
@@ -16,6 +17,12 @@ import {
 import { buildAstrolabePlinth, buildEmitterMesh, buildTileMesh, buildTurntableGear } from './meshes';
 import { buildChapterArchitecture } from './architecture';
 import { createCelestialSky, type CelestialSky } from './sky';
+import {
+  buildGrandArmillaryRings,
+  buildMeridianHintBeacon,
+  type GrandArmillaryRig,
+  type MeridianHintRig,
+} from './celestialFx';
 import { CourierActors } from './courier';
 import { rebuildStageOverlays } from './overlays';
 
@@ -39,6 +46,7 @@ export class DioramaStage {
 
   private readonly sun: THREE.DirectionalLight;
   private readonly sky: CelestialSky;
+  private readonly stageAnchor = new THREE.Group();
   private readonly root = new THREE.Group();
   private readonly weldOverlay = new THREE.Group();
   private readonly ghostOverlay = new THREE.Group();
@@ -46,6 +54,9 @@ export class DioramaStage {
   private readonly hoverRing: THREE.Mesh;
 
   private plinthGroup: THREE.Group | null = null;
+  private meridianHint: MeridianHintRig | null = null;
+  private grandArmillary: GrandArmillaryRig | null = null;
+  private hintSightline: Sightline | null = null;
   private chapter!: ChapterDef;
   private state!: GameState;
   private tileGroups = new Map<string, THREE.Group>();
@@ -54,6 +65,9 @@ export class DioramaStage {
   private lastPreviewSightline: Sightline = 0;
   private specMix = 0;
   private prismPolMix = 0;
+  private altitude = 0;
+  private targetAltitude = 0;
+  private cloudVeil = 0;
   private weldFlash = 0;
   private claspAngle = 0;
   private time = 0;
@@ -96,7 +110,8 @@ export class DioramaStage {
     const sc = this.sun.shadow.camera;
     sc.left = -13; sc.right = 13; sc.top = 13; sc.bottom = -13; sc.near = 1; sc.far = 40;
     this.sun.shadow.bias = -0.0005;
-    this.scene.add(this.sun, this.sun.target, this.root, this.weldOverlay, this.ghostOverlay, this.laserGroup);
+    this.stageAnchor.add(this.root, this.weldOverlay, this.ghostOverlay, this.laserGroup);
+    this.scene.add(this.sun, this.sun.target, this.stageAnchor);
 
     this.actors = new CourierActors(this.palette);
     this.hoverRing = new THREE.Mesh(
@@ -113,7 +128,7 @@ export class DioramaStage {
       }),
     );
     this.hoverRing.rotation.x = -Math.PI / 2;
-    this.scene.add(this.actors.courier, this.actors.twin, this.actors.fxGroup, this.hoverRing);
+    this.stageAnchor.add(this.actors.courier, this.actors.twin, this.actors.fxGroup, this.hoverRing);
 
     const sz = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: 4 });
@@ -135,12 +150,37 @@ export class DioramaStage {
     }
   }
 
-  loadChapter(chapter: ChapterDef, state: GameState) {
+  get currentAltitude(): number {
+    return this.altitude;
+  }
+
+  setMeridianHint(sightline: Sightline | null) {
+    this.hintSightline = sightline;
+  }
+
+  setTransitionPose(liftY: number, cloudVeil: number, altitudeOverride?: number) {
+    this.stageAnchor.position.y = liftY;
+    this.cloudVeil = cloudVeil;
+    if (altitudeOverride !== undefined) {
+      this.altitude = altitudeOverride;
+      this.targetAltitude = altitudeOverride;
+    }
+  }
+
+  loadChapter(chapter: ChapterDef, state: GameState, preserveAscent = false) {
     this.chapter = chapter;
     this.root.clear();
     this.tileGroups.clear();
     this.emitterGroups.clear();
     this.turntableGroups.clear();
+    this.hintSightline = null;
+    this.grandArmillary = null;
+    if (!preserveAscent) {
+      this.stageAnchor.position.y = 0;
+      this.cloudVeil = 0;
+    }
+    this.targetAltitude = chapterAltitude(chapter.index);
+    if (!preserveAscent) this.altitude = this.targetAltitude;
 
     const box = new THREE.Box3();
     for (const t of chapter.tiles) box.expandByPoint(new THREE.Vector3(t.pos[0], t.pos[1], t.pos[2]));
@@ -151,6 +191,15 @@ export class DioramaStage {
 
     this.plinthGroup = buildAstrolabePlinth(this.palette, geoCenter, plinthY, plinthRadius);
     this.root.add(this.plinthGroup);
+    this.meridianHint = buildMeridianHintBeacon(this.palette, geoCenter, plinthY, plinthRadius);
+    this.root.add(this.meridianHint.group);
+
+    if (chapter.index === 8) {
+      const goalTile = chapter.tiles.find((t) => t.kind === 'goal') ?? chapter.tiles[chapter.tiles.length - 1];
+      this.grandArmillary = buildGrandArmillaryRings(this.palette, geoCenter, plinthRadius, goalTile.pos);
+      this.root.add(this.grandArmillary.group);
+    }
+
     this.root.add(buildChapterArchitecture(chapter, this.palette, plinthY));
     this.sun.target.position.copy(geoCenter);
     this.sun.position.set(geoCenter.x + 8, geoCenter.y + 14, geoCenter.z + 7);
@@ -277,6 +326,7 @@ export class DioramaStage {
     const spec = activeSpectrum(this.state);
     this.specMix += ((spec === 'cyan' ? 1 : 0) - this.specMix) * Math.min(1, dt * 6.5);
     this.prismPolMix += ((this.state.prismInverted ? 1 : 0) - this.prismPolMix) * Math.min(1, dt * 7);
+    this.altitude += (this.targetAltitude - this.altitude) * Math.min(1, dt * 3.8);
     this.weldFlash = Math.max(0, this.weldFlash - dt * 2.4);
     this.claspAngle *= Math.max(0, 1 - dt * 12);
 
@@ -303,6 +353,8 @@ export class DioramaStage {
       this.specMix,
       this.rig.aspect,
       TAN_HALF_FOV,
+      this.altitude,
+      this.cloudVeil,
     );
 
     this.palette.amberBridge.opacity = 1 - this.specMix * 0.78;
@@ -317,8 +369,17 @@ export class DioramaStage {
     this.palette.prismCore.color.copy(PRISM_CORE_CYAN).lerp(PRISM_CORE_AMBER, this.prismPolMix);
     this.palette.prismCore.emissive.copy(PRISM_CORE_CYAN_EMI).lerp(PRISM_CORE_AMBER_EMI, this.prismPolMix);
 
+    const ghostPulse = 0.76 + 0.24 * Math.sin(this.time * 3.6);
     const ghostAlpha = this.state.isOrtho ? 0 : align.strength;
-    this.palette.ghostBridge.opacity = ghostAlpha * 0.76;
+    this.palette.ghostBridge.opacity = ghostAlpha * 0.86 * ghostPulse;
+
+    if (this.meridianHint) {
+      this.meridianHint.update(dt, this.time, this.hintSightline);
+    }
+    if (this.grandArmillary) {
+      const milestones = computeArmillaryMilestones(this.chapter, this.state);
+      this.grandArmillary.update(dt, this.time, milestones, this.state.won);
+    }
 
     for (const grp of this.weldOverlay.children) {
       const cL = grp.getObjectByName('claspL');

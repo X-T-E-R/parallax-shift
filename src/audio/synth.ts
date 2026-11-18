@@ -215,6 +215,37 @@ export class HorologyAudio {
     playTone(this.ctx, this.master, 520, 'sine', this.ctx.currentTime, 0.08, 0.14, 340);
   }
 
+  meridianHint() {
+    this.unlock();
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    playTone(this.ctx, this.reverb, 739.99, 'sine', t, 0.48, 0.16);
+    playTone(this.ctx, this.reverb, 1108.73, 'sine', t + 0.07, 0.56, 0.14);
+  }
+
+  cloudAscent() {
+    this.unlock();
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    playTone(this.ctx, this.reverb, 293.66, 'sine', t, 0.72, 0.18, 587.33);
+    playTone(this.ctx, this.reverb, 440.0, 'sine', t + 0.08, 0.75, 0.15, 880.0);
+  }
+
+  armillaryLock(stageIdx: 0 | 1 | 2) {
+    this.unlock();
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    playRatchetClick(this.ctx, this.master, this.reverb, true);
+    const chords: readonly (readonly number[])[] = [
+      [293.66, 440.0],
+      [369.99, 554.37],
+      [587.33, 880.0, 1174.66],
+    ];
+    chords[stageIdx].forEach((f, i) =>
+      playTone(this.ctx!, this.reverb, f, 'triangle', t + 0.04 + i * 0.055, 0.68, 0.22),
+    );
+  }
+
   win(finale: boolean) {
     this.unlock();
     if (!this.ctx || this.muted) return;

@@ -127,6 +127,7 @@ export class CourierActors {
   private readonly cHop: HopState;
   private readonly tHop: HopState;
   private ripples: SeamRipple[] = [];
+  private celebrateTimer = 0;
 
   constructor(private readonly palette: Palette) {
     this.courier.add(this.courierBody);
@@ -331,6 +332,11 @@ export class CourierActors {
     }
   }
 
+  celebrate() {
+    this.celebrateTimer = 0.75;
+    this.spawnSeamRipple(this.courier.position.clone().setY(this.courier.position.y + 0.03));
+  }
+
   private spawnSeamRipple(pos: THREE.Vector3) {
     const ringMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(1.8, 1.25, 0.35),
@@ -374,8 +380,10 @@ export class CourierActors {
   }
 
   update(dt: number, time: number, cameraTheta: number, stepsTaken: number) {
+    this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
+    const cheerBoost = this.celebrateTimer > 0 ? Math.sin((this.celebrateTimer / 0.75) * Math.PI) : 0;
     // Protagonist lantern is ALWAYS warm candle-gold for solitary-lantern contrast against cyan star-sea!
-    const flicker = 0.93 + Math.sin(time * 9.1) * 0.045 + Math.cos(time * 15.3) * 0.025;
+    const flicker = 0.93 + Math.sin(time * 9.1) * 0.045 + Math.cos(time * 15.3) * 0.025 + cheerBoost * 0.45;
     this.palette.courierCore.color.set('#ffc452');
     this.palette.courierCore.emissive.set('#ff9614');
     this.palette.courierCore.emissiveIntensity = 2.0 * flicker;
@@ -428,9 +436,10 @@ export class CourierActors {
           body.rotation.z = Math.sin(hop.t * Math.PI * 2) * 0.11;
         }
       } else {
-        body.position.y = Math.sin(time * 2.4 + phaseOff) * 0.008;
+        const cheerHop = phaseOff === 0 ? cheerBoost * 0.16 : 0;
+        body.position.y = Math.sin(time * 2.4 + phaseOff) * 0.008 + cheerHop;
         body.rotation.x *= Math.max(0, 1 - dt * 10);
-        body.rotation.z = Math.sin(time * 1.8 + phaseOff) * 0.022;
+        body.rotation.z = Math.sin(time * 1.8 + phaseOff) * 0.022 - cheerHop * 0.35;
       }
     };
 

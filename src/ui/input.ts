@@ -6,7 +6,6 @@ export interface InputActions {
   onOrbitDelta: (delta: -1 | 1) => void;
   onInteract: () => void;
   onHint: () => void;
-  onAdvanceClearModal: () => boolean;
   onUndo: () => void;
   onReset: () => void;
   onStepScreen: (rx: number, uy: number) => void;
@@ -21,7 +20,7 @@ export function bindGameInputs(
 ) {
   let consecutiveBareShifts = 0;
 
-  // Right-click triggers projection SHIFT cleanly when no modal/drawer is open
+  // Right-click triggers projection SHIFT (including Act 0 playable title depth flatten!)
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     consecutiveBareShifts = 0;
@@ -30,7 +29,7 @@ export function bindGameInputs(
   });
 
   canvas.addEventListener('pointermove', (e) => {
-    if (hud.modalOpen) {
+    if (hud.modalOpen || hud.inTitle) {
       stage.updateHover(null);
       return;
     }
@@ -50,17 +49,8 @@ export function bindGameInputs(
       return;
     }
 
-    // Chapter Complete modal: Space / Enter / F advances cleanly to next chapter without leaking into Shift!
-    if (hud.clearModalOpen) {
-      if (!e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF')) {
-        e.preventDefault();
-        act.onAdvanceClearModal();
-      }
-      return;
-    }
-
-    // Block all background gameplay inputs while Finale modal or Chapter Archive drawer is open
-    if (hud.finaleModalOpen || hud.drawerOpen) return;
+    // Block all background gameplay inputs while Grand Horologist Ledger or Chapter Archive is open
+    if (hud.modalOpen) return;
 
     // Ignore OS / browser / IME modifier combinations (Ctrl+Shift+I, Alt+Shift, Ctrl+R, etc.)
     if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -70,7 +60,9 @@ export function bindGameInputs(
     if (e.key === 'Shift') {
       e.preventDefault();
       consecutiveBareShifts++;
-      hud.toast('Tip: Use SPACE or Right-Click to Shift smoothly (avoids Windows Sticky Keys).');
+      if (!hud.inTitle) {
+        hud.toast('Tip: Use SPACE or Right-Click to Shift smoothly (avoids Windows Sticky Keys).');
+      }
       if (consecutiveBareShifts <= 2) {
         act.onShift();
       }

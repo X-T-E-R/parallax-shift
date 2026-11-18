@@ -101,6 +101,20 @@ export function computeChapterFraming(
   // Since d(camY)/d(center.y) = -sin(ISO_PHI), shifting center.y by desiredCamMid / sinP centers the framing!
   center.y += desiredCamMid / sinP;
 
+  // Act 0 Playable Title (CHAPTER_0): frame severed causeway cleanly in the right 2/3 of viewport
+  // while opening a wide perspective parallax chasm at exact SE · 045°!
+  if (chapter.index === 0) {
+    const th0 = SIGHTLINE_THETA[0];
+    const right0 = new THREE.Vector3(Math.cos(th0), 0, -Math.sin(th0)).normalize();
+    const fwd0 = new THREE.Vector3(-sinP * Math.sin(th0), -cosP, -sinP * Math.cos(th0)).normalize();
+    const up0 = new THREE.Vector3().crossVectors(right0, fwd0).normalize();
+    const clampedHalfH = Math.max(4.8, halfHeight);
+    const titleShiftRight = clampedHalfH * Math.min(1.9, Math.max(0.9, aspect)) * 0.25;
+    center.addScaledVector(right0, -titleShiftRight);
+    center.addScaledVector(up0, -0.18);
+    return { center, halfHeight: clampedHalfH };
+  }
+
   return { center, halfHeight };
 }
 
@@ -142,6 +156,7 @@ export class ProjectionCameraRig {
   baseHalfHeight = 5.0;
   aspect = 16 / 9;
   wasDragging = false;
+  orbitLocked = false;
 
   private tugOffset = 0;
   private tugVel = 0;
@@ -165,7 +180,7 @@ export class ProjectionCameraRig {
     if (!canvas) return;
 
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || this.orbitLocked) return;
       this.wasDragging = false;
       this.drag = {
         x: e.clientX,
@@ -249,6 +264,7 @@ export class ProjectionCameraRig {
     canvas.addEventListener(
       'wheel',
       (e) => {
+        if (this.orbitLocked) return;
         this.desiredZoom = THREE.MathUtils.clamp(this.desiredZoom * (e.deltaY > 0 ? 1.07 : 0.93), 0.76, 1.32);
       },
       { passive: true },

@@ -16,19 +16,24 @@
   <body>
     <canvas id="stage" aria-label="3D Clockwork Diorama Viewport"></canvas>
 
-    <!-- Airy Title Card (left-anchored so the live 3D diorama breathes on the right) -->
+    <!-- Act 0 Playable Title Plaque (left 1/3 airy typography; right 2/3 is live CHAPTER_0 severed bridge) -->
     <section id="title-overlay" class="parchment-card title-panel">
       <div class="eyebrow">GITHUB GAME OFF 2026 · THEME: SHIFT</div>
       <h1 class="brand-title">PARALLAX<br />SHIFT</h1>
       <p class="brand-sub">
-        Flatten 3D perspective into orthographic reality and refract matter into light across eight floating clockwork dioramas.
+        Fold depth into solid stone across an ascending clockwork astrolabe tower.
       </p>
-      <div class="title-actions">
-        <button id="btn-start" class="btn-brass primary" type="button">BEGIN EXPEDITION</button>
-        <button id="btn-open-chapters-title" class="btn-parchment" type="button">CHAPTER ARCHIVE</button>
-      </div>
-      <div class="title-controls-note">
-        DRAG / Q E TO ORBIT · CLICK OR WASD TO WALK · SPACE / RIGHT-CLICK TO FLATTEN
+      <button id="btn-title-flatten" class="title-breath-prompt" type="button">
+        <span class="prompt-diamond" aria-hidden="true"></span>
+        <span>Press [SPACE] or Right-Click to Flatten Depth</span>
+      </button>
+      <div class="title-footer-row">
+        <button id="btn-open-chapters-title" class="title-subtle-link" type="button">
+          Chapter Archive / Judge
+        </button>
+        <button id="btn-sound-title" class="title-subtle-link" type="button">
+          Sound On
+        </button>
       </div>
     </section>
 
@@ -40,21 +45,35 @@
           <span id="hud-code" class="chapter-code">CH.01</span>
           <h2 id="hud-title" class="chapter-name">The Broken Viaduct</h2>
         </div>
-        <p id="hud-subtitle" class="chapter-sub">Align the severed causeway and flatten depth.</p>
+        <p id="hud-subtitle" class="chapter-sub">Orbit until both severed piers meet, then flatten depth.</p>
         <p id="hud-toast" class="chapter-toast"></p>
       </div>
 
-      <div class="parchment-card hud-telemetry">
-        <div class="phase-readout">
-          <span id="badge-proj" class="state-pill">PERSPECTIVE</span>
-          <span id="badge-spec" class="state-pill amber">AMBER MATTER</span>
-          <span id="badge-shifts" class="shifts-count">SHIFTS 0 · PAR 1</span>
+      <div class="hud-right-stack">
+        <div class="parchment-card hud-telemetry">
+          <div class="phase-readout">
+            <span id="badge-proj" class="state-pill">PERSPECTIVE</span>
+            <span id="badge-spec" class="state-pill amber hidden">AMBER MATTER</span>
+            <span id="badge-shifts" class="shifts-count">SHIFTS 0 · PAR 1</span>
+          </div>
+          <div class="tool-row">
+            <button id="btn-hint" class="chip-btn" type="button" title="Two-Stage Sightline Clue (H)">HINT [H]</button>
+            <button id="btn-undo" class="chip-btn" type="button" title="Undo Step (Z)">UNDO [Z]</button>
+            <button id="btn-reset" class="chip-btn" type="button" title="Restart Chapter (R)">RESET [R]</button>
+            <button id="btn-sound" class="chip-btn" type="button">SOUND ON</button>
+            <button id="btn-judge-top" class="chip-btn judge-chip" type="button" title="Toggle Judge Unlock All">JUDGE</button>
+          </div>
         </div>
-        <div class="tool-row">
-          <button id="btn-hint" class="chip-btn" type="button" title="Sightline Clue (H)">HINT [H]</button>
-          <button id="btn-undo" class="chip-btn" type="button" title="Undo Step (Z)">UNDO [Z]</button>
-          <button id="btn-reset" class="chip-btn" type="button" title="Restart Chapter (R)">RESET [R]</button>
-          <button id="btn-sound" class="chip-btn" type="button">SOUND ON</button>
+
+        <!-- Non-blocking Gilded Ascent Ribbon (replaces full-screen clear modal on CH.01-07) -->
+        <div id="ascent-ribbon" class="ascent-ribbon" aria-live="polite">
+          <svg class="ribbon-star" viewBox="0 0 24 24" aria-hidden="true">
+            <polygon
+              points="12,1 14.8,9.2 23,12 14.8,14.8 12,23 9.2,14.8 1,12 9.2,9.2"
+              fill="currentColor"
+            />
+          </svg>
+          <span id="ascent-ribbon-text">CH.01 HARMONIZED · S SEAL (1 Shift)</span>
         </div>
       </div>
     </header>
@@ -62,11 +81,11 @@
     <!-- Bottom Floating Astrolabe Bar -->
     <footer id="hud-bottom" class="hud-bottom hidden">
       <div class="parchment-card astrolabe-bar">
-        <div class="orbit-cluster">
+        <div id="orbit-cluster" class="orbit-cluster">
           <button id="btn-orbit-prev" class="chip-btn" type="button" title="Orbit Counter-Clockwise (Q)">[Q] ORBIT</button>
           <div class="sightline-box">
             <span id="sightline-dot" class="align-dot"></span>
-            <span id="sightline-label" class="sightline-text">SW · 315°</span>
+            <span id="sightline-label" class="sightline-text">NE · 135°</span>
           </div>
           <button id="btn-orbit-next" class="chip-btn" type="button" title="Orbit Clockwise (E)">ORBIT [E]</button>
         </div>
@@ -82,40 +101,39 @@
       </div>
     </footer>
 
-    <!-- Slide-Over Chapter Selection Drawer -->
+    <!-- Slide-Over Chapter Archive & Judge Backdoor Drawer -->
     <aside id="chapter-drawer" class="drawer-backdrop hidden">
       <div class="parchment-card drawer-panel">
         <div class="drawer-header">
           <div>
             <div class="eyebrow">ASTROLABE EXPEDITION</div>
-            <h3 class="drawer-title">Eight Diorama Chapters</h3>
+            <h3 class="drawer-title">Chapter Archive</h3>
           </div>
           <button id="btn-drawer-close" class="chip-btn" type="button">CLOSE</button>
         </div>
+        <button id="btn-judge-drawer" class="judge-banner-btn" type="button">
+          JUDGE MODE: UNLOCK ALL 8 CHAPTERS
+        </button>
         <div id="chapter-list" class="chapter-list"></div>
       </div>
     </aside>
 
-    <!-- Chapter Complete Modal (Ch.1 - Ch.7) -->
-    <section id="clear-modal" class="modal-backdrop hidden">
-      <div class="parchment-card modal-card">
-        <div class="eyebrow" id="clear-code">CH.01 COMPLETE</div>
-        <h3 class="modal-title" id="clear-title">The Broken Viaduct</h3>
-        <div class="medal-seal" id="clear-medal">S</div>
-        <p class="modal-stats" id="clear-stats">1 Shift Used · Par S &le; 1</p>
-        <div class="modal-actions">
-          <button id="btn-clear-replay" class="btn-parchment" type="button">REPLAY</button>
-          <button id="btn-clear-next" class="btn-brass primary" type="button">NEXT CHAPTER</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Ch.8 Grand Astrolabe Finale & Credits Modal -->
+    <!-- CH.08 Grand Horologist Ledger (Finale Receipt & Credits) -->
     <section id="finale-modal" class="modal-backdrop hidden">
       <div class="parchment-card finale-card">
-        <div class="eyebrow">EXPEDITION COMPLETE · GRAND ASTROLABE IGNITED</div>
-        <h2 class="finale-title">PARALLAX SHIFT</h2>
-        <p class="finale-lead" id="finale-summary">All eight clockwork dioramas harmonized across perspective and light.</p>
+        <div class="eyebrow">EXPEDITION COMPLETE · THREE ARMILLARY RINGS IGNITED</div>
+        <h2 class="finale-title">Grand Horologist Ledger</h2>
+        <div class="honorific-crest">
+          <svg class="crest-svg" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <ellipse cx="16" cy="16" rx="13" ry="5.5" fill="none" stroke="currentColor" stroke-width="1.4" transform="rotate(-28 16 16)" />
+            <polygon points="16,5 18.4,13.6 27,16 18.4,18.4 16,27 13.6,18.4 5,16 13.6,13.6" fill="currentColor" />
+          </svg>
+          <span id="finale-honorific">SOVEREIGN GRAND HOROLOGIST</span>
+        </div>
+        <p class="finale-lead" id="finale-summary">
+          Total Shifts: 17 vs Par 17 · 8 / 8 Master Horologist S-Seals earned.
+        </p>
         <div id="finale-ledger" class="finale-ledger"></div>
         <div class="credits-box">
           <div class="credits-col">

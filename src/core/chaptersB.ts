@@ -1,5 +1,7 @@
 import type { ChapterDef, TileDef, TileKind } from './types';
-import { CHAPTER_1, CHAPTER_2, CHAPTER_3, CHAPTER_4 } from './chaptersA';
+import { CHAPTER_0, CHAPTER_1, CHAPTER_2, CHAPTER_3, CHAPTER_4 } from './chaptersA';
+
+export { CHAPTER_0 };
 
 function t(
   id: string,
@@ -17,7 +19,7 @@ export const CHAPTER_5: ChapterDef = {
   code: 'CH.05',
   title: 'Clockwork Turntable',
   subtitle: 'Crank twin escapement gears to orient severed spans before welding.',
-  hint: 'Press F on brass levers to rotate turntables 90°, then weld from NE · 135° and SE · 045°.',
+  hint: 'Crank both brass escapement wheels [F] so their stone arms bridge the skyward tiers.',
   initialSightline: 0,
   parShifts: [2, 3],
   turntables: [
@@ -47,7 +49,7 @@ export const CHAPTER_6: ChapterDef = {
   code: 'CH.06',
   title: 'Mirror Twin',
   subtitle: 'Calibrate your reflection in perspective, then step as one in orthographic lock.',
-  hint: 'Offset one step West before flattening at SE · 045° so both twins depress the symmetric seals, then ascend at NW · 225°.',
+  hint: 'Step once offline in perspective so your reflection aligns with the twin silver seals.',
   initialSightline: 0,
   parShifts: [2, 3],
   twinStartPos: [3, 0, 2],
@@ -72,7 +74,7 @@ export const CHAPTER_7: ChapterDef = {
   code: 'CH.07',
   title: 'Mobius Belfry',
   subtitle: 'Spiral upward across three horizons around the central astrolabe column.',
-  hint: 'Climb SE · 045° in Cyan Wave, refract the Prism [F], then fold NE · 135° and NW · 225° in Amber Matter.',
+  hint: 'Ascend the cyan rail to refract the Prism [F], then spiral upward across solid brass.',
   initialSightline: 3,
   parShifts: [3, 4],
   tiles: [
@@ -101,7 +103,7 @@ export const CHAPTER_8: ChapterDef = {
   code: 'CH.08',
   title: 'Grand Astrolabe Finale',
   subtitle: 'Harmonize eclipse, escapement gear, prism refraction, and three folded horizons.',
-  hint: 'Eclipse at SW · 315°, crank the gear [F], cross Cyan Lattice at SE · 045° to refract the Prism, then crown the summit at NW · 225°.',
+  hint: 'Eclipse the eye to crank the gear [F], refract the Prism beyond the gate, then crown the summit.',
   initialSightline: 3,
   parShifts: [3, 5],
   turntables: [{ id: 0, pivot: [2, 2], y: 0, radius: 1.55 }],

@@ -6,7 +6,8 @@ import type { Palette } from './materials';
 const CHANNEL_GEO = new THREE.BoxGeometry(0.078, 0.014, 0.88);
 const KINTSUGI_VEIN_GEO = new THREE.BoxGeometry(0.024, 0.024, 0.155);
 const CLASP_RIVET_GEO = new THREE.CylinderGeometry(0.056, 0.068, 0.032, 8);
-const GHOST_SEAM_GEO = new THREE.BoxGeometry(0.11, 0.026, 0.88);
+const GHOST_SEAM_GEO = new THREE.BoxGeometry(0.068, 0.024, 0.15);
+const GHOST_CORNER_GEO = new THREE.BoxGeometry(0.14, 0.024, 0.038);
 const UMBRA_TILE_GEO = new THREE.PlaneGeometry(0.82, 0.82);
 UMBRA_TILE_GEO.rotateX(-Math.PI / 2);
 
@@ -102,17 +103,41 @@ export function rebuildStageOverlays(
       );
 
       for (const pt of [pA, pB]) {
-        const gSeam = new THREE.Mesh(GHOST_SEAM_GEO, palette.ghostBridge);
-        gSeam.position.copy(pt);
-        if (alongZ) gSeam.rotation.y = Math.PI / 2;
-        ghostOverlay.add(gSeam);
+        const lipGrp = new THREE.Group();
+        lipGrp.position.copy(pt);
+        if (alongZ) lipGrp.rotation.y = Math.PI / 2;
+        for (const zOff of [-0.33, -0.11, 0.11, 0.33]) {
+          const dash = new THREE.Mesh(GHOST_SEAM_GEO, palette.ghostBridge);
+          dash.position.set(0, 0, zOff);
+          lipGrp.add(dash);
+        }
+        for (const side of [-1, 1]) {
+          const bracket = new THREE.Mesh(GHOST_CORNER_GEO, palette.ghostBridge);
+          bracket.position.set(-0.04, 0.002, side * 0.43);
+          lipGrp.add(bracket);
+        }
+        ghostOverlay.add(lipGrp);
       }
 
       const perp = alongZ ? new THREE.Vector3(0.36, 0, 0) : new THREE.Vector3(0, 0, 0.36);
-      ghostOverlay.add(
-        makeTubeBetween(pA.clone().sub(perp), pB.clone().sub(perp), 0.022, 0.022, palette.ghostBridge),
-        makeTubeBetween(pA.clone().add(perp), pB.clone().add(perp), 0.022, 0.022, palette.ghostBridge),
-      );
+      const dashCount = 5;
+      for (const sign of [-1, 1]) {
+        const sPt = pA.clone().addScaledVector(perp, sign);
+        const ePt = pB.clone().addScaledVector(perp, sign);
+        for (let di = 0; di < dashCount; di++) {
+          const u0 = (di + 0.12) / dashCount;
+          const u1 = (di + 0.72) / dashCount;
+          ghostOverlay.add(
+            makeTubeBetween(
+              sPt.clone().lerp(ePt, u0),
+              sPt.clone().lerp(ePt, u1),
+              0.02,
+              0.02,
+              palette.ghostBridge,
+            ),
+          );
+        }
+      }
     }
   }
 

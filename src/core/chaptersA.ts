@@ -11,12 +11,29 @@ function t(
   return { id, pos: [x, y, z], kind, ...extra };
 }
 
+export const CHAPTER_0: ChapterDef = {
+  index: 0,
+  code: 'CH.00',
+  title: 'Overture Span',
+  subtitle: 'Flatten depth to bridge the severed threshold.',
+  hint: 'Press SPACE or Right-Click to flatten perspective into a single causeway.',
+  initialSightline: 0,
+  parShifts: [1, 1],
+  tiles: [
+    t('c0_s0', -2, 0, 0, 'start'),
+    t('c0_s1', -1, 0, 0),
+    t('c0_s2', 0, 0, 0),
+    t('c0_e0', 3, 2, 2),
+    t('c0_goal', 4, 2, 2, 'goal'),
+  ],
+};
+
 export const CHAPTER_1: ChapterDef = {
   index: 1,
   code: 'CH.01',
   title: 'The Broken Viaduct',
-  subtitle: 'Align the severed causeway and flatten depth.',
-  hint: 'Orbit to SE · 045° (Q or drag), then press SPACE or RIGHT-CLICK to weld the gap.',
+  subtitle: 'Orbit until both severed piers meet, then flatten depth.',
+  hint: 'Turn toward the glowing meridian arch until both broken piers touch in view.',
   initialSightline: 1,
   parShifts: [1, 2],
   tiles: [
@@ -38,7 +55,7 @@ export const CHAPTER_2: ChapterDef = {
   code: 'CH.02',
   title: 'Elevation Paradox',
   subtitle: 'Ascend an impossible belfry by folding two opposing horizons.',
-  hint: 'Ignore the spire-occluded balcony; weld the lower stair from NE · 135°, then fold the crown from NW · 225°.',
+  hint: 'Bypass the spire-blocked balcony; weld the lower stair first, then fold the upper crown.',
   initialSightline: 0,
   parShifts: [2, 3],
   tiles: [
@@ -64,7 +81,7 @@ export const CHAPTER_3: ChapterDef = {
   code: 'CH.03',
   title: 'Eclipse Occlusion',
   subtitle: 'Cast a foreground obelisk across the crimson sentinel to walk in shadow.',
-  hint: 'Align the tall obelisk over the red eye from SW · 315° to cross in umbra, then weld the shrine from SE · 045°.',
+  hint: 'Line up the tall stone obelisk directly over the crimson eye to cross in umbra.',
   initialSightline: 0,
   parShifts: [2, 3],
   tiles: [
@@ -99,7 +116,7 @@ export const CHAPTER_4: ChapterDef = {
   code: 'CH.04',
   title: 'Spectral Prism',
   subtitle: 'Refract phase polarity so brass bridges hold firm inside flattened space.',
-  hint: 'Enter Cyan Wave to pass the retracting gate and refract the Prism [F], return in Perspective, then flatten in Amber Matter at SE · 045°.',
+  hint: 'Pass the lowered gate in Cyan Wave to refract the Prism [F], then solidify the brass span.',
   initialSightline: 0,
   parShifts: [2, 3],
   tiles: [

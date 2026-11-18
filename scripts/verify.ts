@@ -64,7 +64,37 @@ function startSubpathServer(misses: string[]): Promise<{ url: string; close: () 
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+async function assertHudIntegrity(page: Page, label: string) {
+  const check = await page.evaluate(() => {
+    const hasEmoji = /\p{Extended_Pictographic}/u.test(document.body.innerText);
+    const selectors = ['#title-overlay', '.hud-chapter', '.hud-telemetry', '#ascent-ribbon', '.astrolabe-bar'];
+    const boxes: { sel: string; r: DOMRect }[] = [];
+    for (const sel of selectors) {
+      const el = document.querySelector(sel) as HTMLElement | null;
+      if (!el) continue;
+      const st = window.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) < 0.05) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 1 && r.height > 1) boxes.push({ sel, r });
+    }
+    const overlaps: string[] = [];
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i].r;
+        const b = boxes[j].r;
+        const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (ix > 2 && iy > 2) overlaps.push(`${boxes[i].sel} <-> ${boxes[j].sel}`);
+      }
+    }
+    return { hasEmoji, overlaps };
+  });
+  assert.equal(check.hasEmoji, false, `[${label}] Zero Emoji policy violated in live DOM!`);
+  assert.deepEqual(check.overlaps, [], `[${label}] HUD bounding-box overlap detected: ${check.overlaps.join(', ')}`);
+}
+
 async function auditCanvasPixels(page: Page, label: string) {
+  await assertHudIntegrity(page, label);
   const stats = await page.evaluate(() => {
     const stage = document.getElementById('stage') as HTMLCanvasElement;
     const c = document.createElement('canvas');
@@ -73,9 +103,13 @@ async function auditCanvasPixels(page: Page, label: string) {
     const g = c.getContext('2d')!;
     g.drawImage(stage, 0, 0);
 
-    const sampleLum = (nx: number, ny: number) => {
+    const sampleRgb = (nx: number, ny: number) => {
       const d = g.getImageData(Math.floor(nx * c.width), Math.floor(ny * c.height), 1, 1).data;
-      return 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2];
+      return [d[0], d[1], d[2]] as const;
+    };
+    const sampleLum = (nx: number, ny: number) => {
+      const [r, gr, b] = sampleRgb(nx, ny);
+      return 0.2126 * r + 0.7152 * gr + 0.0722 * b;
     };
 
     const skySamples = [
@@ -85,6 +119,7 @@ async function auditCanvasPixels(page: Page, label: string) {
       sampleLum(0.92, 0.88),
     ];
     const avgSkyLum = skySamples.reduce((a, b) => a + b, 0) / skySamples.length;
+    const horizonRgb = sampleRgb(0.92, 0.72);
 
     const cx0 = Math.floor(c.width * 0.22);
     const cy0 = Math.floor(c.height * 0.2);
@@ -111,6 +146,7 @@ async function auditCanvasPixels(page: Page, label: string) {
     return {
       avgSkyLum: +avgSkyLum.toFixed(1),
       skySamples: skySamples.map((v) => +v.toFixed(1)),
+      horizonRgb,
       whiteRatio: +(pureWhiteCount / totalPx).toFixed(5),
       stoneMeanMax: stoneCount > 0 ? +(stoneSampleSum / stoneCount).toFixed(1) : 0,
       toastText,
@@ -118,7 +154,7 @@ async function auditCanvasPixels(page: Page, label: string) {
   });
 
   console.log(
-    `  [Pixel Audit · ${label}] skyLum=${stats.avgSkyLum} (${stats.skySamples.join(',')}) | whiteRatio=${stats.whiteRatio} | stoneAvgMax=${stats.stoneMeanMax}`,
+    `  [Pixel Audit · ${label}] skyLum=${stats.avgSkyLum} (${stats.skySamples.join(',')}) | horRGB=(${stats.horizonRgb.join(',')}) | whiteRatio=${stats.whiteRatio} | stoneAvgMax=${stats.stoneMeanMax}`,
   );
   assert.ok(
     stats.avgSkyLum > 18 && stats.avgSkyLum < 175,
@@ -134,8 +170,9 @@ async function auditCanvasPixels(page: Page, label: string) {
   );
   assert.ok(
     !/045°|135°|225°|315°/.test(stats.toastText),
-    `[${label}] Auto-spoiler sightline angle leaked in #hud-toast: "${stats.toastText}"!`,
+    `[${label}] Raw degree spoiler leaked in #hud-toast: "${stats.toastText}"!`,
   );
+  return stats;
 }
 
 async function main() {
@@ -169,20 +206,15 @@ async function main() {
     });
     await ctx.addInitScript('window.__name = (fn) => fn;');
     const page = await ctx.newPage();
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(`console: ${m.text()}`);
+    });
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('requestfailed', (r) => errors.push(`reqfail: ${r.url()}`));
 
     await page.goto(srv.url, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => Boolean((window as unknown as { __parallax?: unknown }).__parallax));
     await page.evaluate(() => (window as any).__parallax.ready());
-
-    const uiKeyCopy = await page.evaluate(() => {
-      const a = document.querySelector('.title-controls-note')?.textContent ?? '';
-      const b = document.querySelector('.shift-sub-keys')?.textContent ?? '';
-      return `${a} | ${b}`;
-    });
-    assert.ok(!/\/\s*SHIFT\b/.test(uiKeyCopy), `UI must not advertise bare SHIFT key: "${uiKeyCopy}"`);
 
     const glInfo = await page.evaluate(() => {
       const c = document.createElement('canvas');
@@ -199,44 +231,105 @@ async function main() {
 
     const settle = async (frames = 80) => {
       await page.evaluate((n) => (window as any).__parallax.stepFrames(n, 1 / 60), frames);
-      await sleep(90);
+      await sleep(75);
     };
 
-    // Shot 1: Title screen framing floating Ch.1 arched viaduct & Clockwork Courier in twilight sky
+    // 1. R4 Cold Open Audit & Shot 1: Act 0 Playable Title (CHAPTER_0 severed span + single breathing prompt)
+    const coldAudit = await page.evaluate(() => {
+      const exp = (window as any).__parallax.getExpedition();
+      const st = (window as any).__parallax.getState();
+      return {
+        flowState: exp.flowState,
+        chapterIndex: st.chapterIndex,
+        hasClearModalDom: Boolean(document.getElementById('clear-modal')),
+        hasOldWall: Boolean(document.querySelector('.title-controls-note')),
+        promptText: (document.getElementById('btn-title-flatten')?.textContent ?? '').trim(),
+        shiftSubKeys: (document.querySelector('.shift-sub-keys')?.textContent ?? '').trim(),
+        hudTopHidden: document.getElementById('hud-top')!.classList.contains('hidden'),
+        hudBotHidden: document.getElementById('hud-bottom')!.classList.contains('hidden'),
+      };
+    });
+    assert.equal(coldAudit.flowState, 'playable_title', 'Cold boot must enter playable_title');
+    assert.equal(coldAudit.chapterIndex, 0, 'Cold boot must mount CHAPTER_0 diorama');
+    assert.equal(coldAudit.hasClearModalDom, false, '#clear-modal must be completely removed in R4');
+    assert.equal(coldAudit.hasOldWall, false, '3-line instruction wall must be removed from title');
+    assert.ok(
+      coldAudit.promptText.includes('Press [SPACE] or Right-Click to Flatten Depth'),
+      `Unexpected title prompt: ${coldAudit.promptText}`,
+    );
+    assert.ok(!/\/\s*SHIFT\b/.test(coldAudit.shiftSubKeys), 'UI must not advertise bare SHIFT key');
+    assert.equal(coldAudit.hudTopHidden && coldAudit.hudBotHidden, true, 'Gameplay HUD must stay hidden during Act 0');
+
     await settle(65);
-    await auditCanvasPixels(page, '01-title-diorama');
+    const skyCh0 = await auditCanvasPixels(page, '01-title-diorama');
     await page.screenshot({ path: join(ARTIFACTS, '01-title-diorama.png') });
-    console.log('Captured 01-title-diorama.png');
+    console.log('Captured 01-title-diorama.png (CHAPTER_0 playable title diorama)');
 
-    // Enter gameplay -> verify NO auto-spoiler toast, verify Ctrl+Shift combo does NOT trigger Sticky Keys toast or Shift,
-    // verify Chapter Drawer blocks background Spacebar, and verify HINT [H] works on demand!
-    await page.click('#btn-start');
-    assert.equal((await page.locator('#hud-toast').textContent())?.trim() ?? '', '', 'No auto-spoiler on start');
+    // 2. One-Press Spacebar on CHAPTER_0 -> Flatten -> Courier Auto-Trot -> Seamless 1.1s Cloud Ascent into CH.01!
+    await page.keyboard.press('Space');
+    await settle(210);
+    const afterPrologue = await page.evaluate(() => ({
+      exp: (window as any).__parallax.getExpedition(),
+      st: (window as any).__parallax.getState(),
+      titleHidden: document.getElementById('title-overlay')!.classList.contains('hidden'),
+      specHidden: document.getElementById('badge-spec')!.classList.contains('hidden'),
+      toast: (document.getElementById('hud-toast')!.textContent ?? '').trim(),
+    }));
+    assert.equal(afterPrologue.exp.flowState, 'exploring', 'Prologue must land cleanly in exploring state');
+    assert.equal(afterPrologue.st.chapterIndex, 1, 'Prologue cloud ascent must land on CH.01');
+    assert.equal(afterPrologue.titleHidden, true, 'Title overlay must dissolve and hide after prologue');
+    assert.equal(afterPrologue.specHidden, true, 'CH.01 must hide dual-spectrum badge for single-DOF onboarding');
+    assert.equal(afterPrologue.toast, '', 'No auto-spoiler toast on CH.01 landing');
+    console.log('  PASS  CHAPTER_0 single-press flatten -> auto-trot -> seamless cloud ascent into CH.01 verified');
 
+    // Verify Ctrl+Shift ignored & Chapter Archive locks CH.02-08 linearly
     await page.keyboard.down('Control');
     await page.keyboard.press('Shift');
     await page.keyboard.up('Control');
-    assert.equal((await page.locator('#hud-toast').textContent())?.trim() ?? '', '', 'Ctrl+Shift must not trigger game Shift');
+    assert.equal((await page.locator('#hud-toast').textContent())?.trim() ?? '', '', 'Ctrl+Shift must not trigger Shift');
 
     await page.click('#btn-drawer');
+    const lockCounts = await page.evaluate(() => ({
+      total: document.querySelectorAll('#chapter-list .chapter-row').length,
+      locked: document.querySelectorAll('#chapter-list .chapter-row.locked').length,
+    }));
+    assert.equal(lockCounts.total, 8);
+    assert.equal(lockCounts.locked, 7, 'CH.02-08 must be linearly locked initially');
     await page.keyboard.press('Space');
-    const stWhileDrawer = await page.evaluate(() => (window as any).__parallax.getState());
-    assert.equal(stWhileDrawer.isOrtho, false, 'Drawer must block background Spacebar Shift');
+    assert.equal((await page.evaluate(() => (window as any).__parallax.getState())).isOrtho, false, 'Drawer blocks Space');
     await page.keyboard.press('Escape');
 
+    // 3. Verify Two-Stage Non-Spoiler [H] HINT (1st press = 3D meridian glow only, 2nd press = spatial clue)
     await page.click('#btn-hint');
-    assert.ok(((await page.locator('#hud-toast').textContent()) ?? '').includes('SE · 045°'), 'HINT [H] must show clue');
-    await page.evaluate(() => { document.getElementById('hud-toast')!.textContent = ''; });
+    const hint1 = await page.evaluate(() => ({
+      stage: (window as any).__parallax.getExpedition().hintStage,
+      toast: (document.getElementById('hud-toast')!.textContent ?? '').trim(),
+      btnText: document.getElementById('btn-hint')!.textContent,
+    }));
+    assert.equal(hint1.stage, 1, 'First H press must enter hintStage 1');
+    assert.equal(hint1.toast, '', 'First H press must NOT reveal text spoilers in toast');
+    assert.ok((hint1.btnText ?? '').includes('2/2'), 'Hint button must indicate Stage 2 availability');
 
-    // Shot 2: Pose Ch.1 at low-elevation off-axis perspective angle inside <=15 deg magnetic preview zone
-    // (theta = 45 deg + 11 deg = 56 deg, phi = 1.15) so the wide vertical/horizontal 3D chasm AND golden ghost bridge shine!
+    await page.click('#btn-hint');
+    const hint2 = await page.evaluate(() => ({
+      stage: (window as any).__parallax.getExpedition().hintStage,
+      toast: (document.getElementById('hud-toast')!.textContent ?? '').trim(),
+    }));
+    assert.equal(hint2.stage, 2, 'Second H press must enter hintStage 2');
+    assert.ok(hint2.toast.includes('meridian arch'), `Expected spatial imagery hint, got: "${hint2.toast}"`);
+    await page.evaluate(() => {
+      document.getElementById('hud-toast')!.textContent = '';
+    });
+    console.log('  PASS  Two-stage [H] HINT (Stage 1 3D meridian ring -> Stage 2 spatial clue) verified');
+
+    // Shot 2: Pose CH.01 off-axis perspective chasm inside <=15 deg magnetic preview zone (with Stage-1/ghost preview!)
     await page.evaluate(() => (window as any).__parallax.poseCamera(Math.PI * 0.25 + 0.19, 1.15));
     await settle(75);
     await auditCanvasPixels(page, '02-ch1-perspective-gap');
     await page.screenshot({ path: join(ARTIFACTS, '02-ch1-perspective-gap.png') });
     console.log('Captured 02-ch1-perspective-gap.png');
 
-    // Shot 3: Trigger SHIFT via Spacebar -> Hitchcock Dolly Zoom snaps chasm into seamless Orthographic Kintsugi bridge!
+    // Shot 3: Spacebar -> Hitchcock Dolly Zoom welds CH.01 Kintsugi bridge (also resets hintStage to 0!)
     await page.keyboard.press('Space');
     await settle(85);
     const st1 = await page.evaluate(() => (window as any).__parallax.getState());
@@ -246,18 +339,55 @@ async function main() {
     await page.screenshot({ path: join(ARTIFACTS, '03-ch1-ortho-welded.png') });
     console.log('Captured 03-ch1-ortho-welded.png');
 
-    // Verify 320ms win-timer cancellation on immediate Reset (zero dirty Best: 0 Shifts!)
+    // Verify immediate Reset [R] within 0.24s of goal cancels pending ascent cleanly
     await page.evaluate(() => {
       const p = (window as any).__parallax;
-      p.step(1, 0); p.step(1, 0); p.step(1, 0); p.step(1, 0); p.step(1, 0); p.step(1, 0); p.step(1, 0);
+      for (let i = 0; i < 7; i++) p.step(1, 0);
     });
     await page.keyboard.press('KeyR');
-    await sleep(420);
-    const clearModalHidden = await page.evaluate(() => document.getElementById('clear-modal')!.classList.contains('hidden'));
-    assert.equal(clearModalHidden, true, 'Reset within 320ms of goal must cancel pending clear modal!');
+    await settle(40);
+    const afterCancelReset = await page.evaluate(() => ({
+      st: (window as any).__parallax.getState(),
+      exp: (window as any).__parallax.getExpedition(),
+    }));
+    assert.equal(afterCancelReset.st.chapterIndex, 1, 'Immediate Reset on goal must stay on CH.01');
+    assert.equal(afterCancelReset.exp.maxUnlockedChapter, 1, 'Cancelled goal must not prematurely unlock CH.02');
 
-    // Shot 4: Ch.3 Eclipse Occlusion (tight solar-eclipse gold-vermilion rim behind obelisk + real-tile umbra medallion!)
+    // 4. Verify Seamless CH.01 -> CH.02 Cloud-Piercing Ascent + Gilded Ribbon (Zero #clear-modal!)
+    await page.evaluate(() => {
+      const p = (window as any).__parallax;
+      p.setSightline(0);
+      p.shift();
+      for (let i = 0; i < 7; i++) p.step(1, 0);
+    });
+    await settle(22);
+    const midAscent = await page.evaluate(() => ({
+      exp: (window as any).__parallax.getExpedition(),
+      ribbonVisible: document.getElementById('ascent-ribbon')!.classList.contains('visible'),
+      ribbonText: document.getElementById('ascent-ribbon-text')!.textContent ?? '',
+    }));
+    assert.equal(midAscent.exp.flowState, 'tower_ascending', 'Stepping on CH.01 goal must launch tower_ascending');
+    assert.equal(midAscent.ribbonVisible, true, 'Gilded ascent ribbon must slide in during cloud ascent');
+    assert.ok(midAscent.ribbonText.includes('CH.01 HARMONIZED · S SEAL'), `Unexpected ribbon: ${midAscent.ribbonText}`);
+
+    await settle(80);
+    const landedCh2 = await page.evaluate(() => ({
+      st: (window as any).__parallax.getState(),
+      exp: (window as any).__parallax.getExpedition(),
+    }));
+    assert.equal(landedCh2.st.chapterIndex, 2, '1.1s cloud ascent must seamlessly land on CH.02');
+    assert.equal(landedCh2.exp.flowState, 'exploring');
+    assert.equal(landedCh2.exp.maxUnlockedChapter, 2);
+    assert.ok(landedCh2.exp.altitude > 0.13, `Expected elevated uAltitude on CH.02, got ${landedCh2.exp.altitude}`);
+    console.log('  PASS  CH.01 -> CH.02 1.1s modal-free cloud ascent & gilded ribbon verified');
+
+    // Shot 4: CH.03 Eclipse Occlusion (spectrum badge still hidden on CH.03!)
     await page.evaluate(() => (window as any).__parallax.loadChapter(2));
+    assert.equal(
+      await page.evaluate(() => document.getElementById('badge-spec')!.classList.contains('hidden')),
+      true,
+      'CH.03 must still hide dual-spectrum badge',
+    );
     await page.evaluate(() => (window as any).__parallax.setSightline(3));
     await page.click('#stage', { button: 'right', position: { x: 960, y: 540 } });
     await settle(85);
@@ -265,7 +395,7 @@ async function main() {
     await page.screenshot({ path: join(ARTIFACTS, '04-ch3-eclipse-occlusion.png') });
     console.log('Captured 04-ch3-eclipse-occlusion.png');
 
-    // Shot 5: Ch.4 Spectral Prism refracted -> Amber-gold prism crystal + Amber-Ortho button + solid brass bridge
+    // Shot 5: CH.04 Spectral Prism (spectrum badge awakens! Deep-sea teal-gold mid-altitude sky!)
     await page.evaluate(() => {
       const p = (window as any).__parallax;
       p.loadChapter(3);
@@ -281,13 +411,19 @@ async function main() {
       document.getElementById('hud-toast')!.textContent = '';
     });
     await settle(95);
-    const hasAmberBtn = await page.evaluate(() => document.getElementById('btn-shift')!.classList.contains('ortho-amber'));
-    assert.equal(hasAmberBtn, true, 'Amber Orthographic state must style #btn-shift with .ortho-amber');
+    const ch4Check = await page.evaluate(() => ({
+      specHidden: document.getElementById('badge-spec')!.classList.contains('hidden'),
+      amberBtn: document.getElementById('btn-shift')!.classList.contains('ortho-amber'),
+      altitude: (window as any).__parallax.getExpedition().altitude,
+    }));
+    assert.equal(ch4Check.specHidden, false, 'CH.04 must reveal dual-spectrum phase badge');
+    assert.equal(ch4Check.amberBtn, true, 'Amber-Ortho must style #btn-shift with .ortho-amber');
+    assert.ok(Math.abs(ch4Check.altitude - 3 / 7) < 0.02, `Expected CH.04 altitude ~0.429, got ${ch4Check.altitude}`);
     await auditCanvasPixels(page, '05-ch4-prism-amber-ortho');
     await page.screenshot({ path: join(ARTIFACTS, '05-ch4-prism-amber-ortho.png') });
     console.log('Captured 05-ch4-prism-amber-ortho.png');
 
-    // Shot 6: Ch.6 Mirror Twin (full goal crown inside viewport + luminous quicksilver-cyan Twin + warm/cyan lanterns!)
+    // Shot 6: CH.06 Mirror Twin
     await page.evaluate(() => {
       const p = (window as any).__parallax;
       p.loadChapter(5);
@@ -302,18 +438,7 @@ async function main() {
     await page.screenshot({ path: join(ARTIFACTS, '06-ch6-mirror-twin.png') });
     console.log('Captured 06-ch6-mirror-twin.png');
 
-    // Solve Ch.1 via solveCurrent() and verify Spacebar on #clear-modal advances to Ch.2 cleanly!
-    await page.evaluate(() => {
-      const p = (window as any).__parallax;
-      p.loadChapter(0);
-      return p.solveCurrent();
-    });
-    await page.waitForSelector('#clear-modal:not(.hidden)', { timeout: 3000 });
-    await page.keyboard.press('Space');
-    const stCh2 = await page.evaluate(() => (window as any).__parallax.getState());
-    assert.equal(stCh2.chapterIndex, 2, 'Pressing Space on #clear-modal must advance to next chapter');
-
-    // Solve all 8 chapters to record 8/8 S-Seals, then dismiss modal and pose Ch.8 hero shot!
+    // 5. Solve all 8 chapters, verify CH.08 3-Ring Grand Armillary lock & altitude=1.0 gilded zenith, plus Ledger!
     for (let i = 0; i < 8; i++) {
       await page.evaluate((idx) => {
         const p = (window as any).__parallax;
@@ -323,19 +448,72 @@ async function main() {
     }
     await settle(45);
     await page.waitForSelector('#finale-modal:not(.hidden)', { timeout: 5000 });
-    const finaleText = await page.locator('#finale-summary').textContent();
-    assert.ok((finaleText ?? '').includes('8 / 8'), `Expected 8/8 S-Seals in finale summary, got: ${finaleText}`);
+    const finaleInfo = await page.evaluate(() => ({
+      honorific: document.getElementById('finale-honorific')!.textContent ?? '',
+      summary: document.getElementById('finale-summary')!.textContent ?? '',
+      exp: (window as any).__parallax.getExpedition(),
+    }));
+    assert.equal(finaleInfo.honorific, 'SOVEREIGN GRAND HOROLOGIST');
+    assert.ok(finaleInfo.summary.includes('8 / 8'), `Expected 8/8 S-Seals in finale summary, got: ${finaleInfo.summary}`);
+    assert.equal(finaleInfo.exp.altitude, 1, 'CH.08 summit must reach altitude = 1.0');
 
+    // Dismiss Ledger and undo 1 step so Shot 7 showcases all 3 locked concentric armillary rings in gilded sky!
     await page.click('#btn-finale-close');
     await page.keyboard.press('KeyZ');
+    await page.evaluate(() => {
+      document.getElementById('hud-toast')!.textContent = '';
+    });
     await settle(85);
-    await auditCanvasPixels(page, '07-ch8-grand-astrolabe-finale');
+    const ch8Rings = await page.evaluate(() => (window as any).__parallax.getExpedition().armillaryMilestones);
+    assert.deepEqual(ch8Rings, [true, true, true], 'All 3 Grand Armillary rings must be locked in Shot 07');
+    const skyCh8 = await auditCanvasPixels(page, '07-ch8-grand-astrolabe-finale');
+    assert.notDeepEqual(
+      skyCh0.horizonRgb,
+      skyCh8.horizonRgb,
+      'Horizon sky RGB must evolve noticeably from CH.00 dusk to CH.08 gilded zenith!',
+    );
     await page.screenshot({ path: join(ARTIFACTS, '07-ch8-grand-astrolabe-finale.png') });
-    console.log('Captured 07-ch8-grand-astrolabe-finale.png');
+    console.log('Captured 07-ch8-grand-astrolabe-finale.png (3 locked concentric armillary rings + gilded zenith)');
+
+    // 6. Verify ?judge=1 URL Backdoor in a fresh virgin BrowserContext (clean localStorage!)
+    const judgeCtx = await browser.newContext({
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 1,
+    });
+    await judgeCtx.addInitScript('window.__name = (fn) => fn;');
+    const judgePage = await judgeCtx.newPage();
+    judgePage.on('console', (m) => {
+      if (m.type() === 'error') errors.push(`judge-console: ${m.text()}`);
+    });
+    judgePage.on('pageerror', (e) => errors.push(`judge-pageerror: ${e.message}`));
+    await judgePage.goto(`${srv.url}&judge=1`, { waitUntil: 'networkidle' });
+    await judgePage.waitForFunction(() => Boolean((window as unknown as { __parallax?: unknown }).__parallax));
+    await judgePage.evaluate(() => (window as any).__parallax.ready());
+    await judgePage.click('#btn-drawer');
+    const judgeAudit = await judgePage.evaluate(() => ({
+      exp: (window as any).__parallax.getExpedition(),
+      st: (window as any).__parallax.getState(),
+      specHidden: document.getElementById('badge-spec')!.classList.contains('hidden'),
+      lockedRows: document.querySelectorAll('#chapter-list .chapter-row.locked').length,
+    }));
+    assert.equal(judgeAudit.exp.judgeUnlocked, true, '?judge=1 must activate Judge Mode');
+    assert.equal(judgeAudit.exp.flowState, 'exploring', '?judge=1 must skip playable title into exploring');
+    assert.equal(judgeAudit.st.chapterIndex, 1);
+    assert.equal(judgeAudit.specHidden, false, '?judge=1 must expose spectrum badge immediately');
+    assert.equal(judgeAudit.lockedRows, 0, '?judge=1 must unlock all 8 chapters in archive');
+
+    // Toggle Judge Mode OFF via drawer button -> verify linear campaign lock restores
+    await judgePage.click('#btn-judge-drawer');
+    const relockedRows = await judgePage.evaluate(
+      () => document.querySelectorAll('#chapter-list .chapter-row.locked').length,
+    );
+    assert.equal(relockedRows, 7, 'Toggling Judge Mode off must restore linear chapter lock');
+    await judgeCtx.close();
+    console.log('  PASS  ?judge=1 URL backdoor & 1-click Judge Mode toggle verified');
 
     assert.deepEqual(errors, [], `Runtime browser errors detected: ${errors.join('; ')}`);
     assert.deepEqual(misses, [], `Missing static assets under subpath: ${misses.join('; ')}`);
-    console.log('\nPLAYWRIGHT HARDWARE WEBGL2 VERIFICATION PASSED (0 console errors, 0 asset misses, 7 1080p shots).');
+    console.log('\nPLAYWRIGHT HARDWARE WEBGL2 R4 VERIFICATION PASSED (0 errors, 0 misses, 7 1080p shots).');
   } finally {
     await browser.close();
     await srv.close();

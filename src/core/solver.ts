@@ -45,20 +45,32 @@ export function applySolverAction(chapter: ChapterDef, state: GameState, act: So
   return tryInteract(chapter, state);
 }
 
+export function findNextHintSightline(chapter: ChapterDef, state: GameState): Sightline {
+  const sol = solveFromState(chapter, state, 6);
+  if (sol.solvable) {
+    let simSightline = state.sightline;
+    for (const act of sol.actions) {
+      if (act.kind === 'sightline') simSightline = act.sightline;
+      else if (act.kind === 'shift') return simSightline;
+    }
+  }
+  return state.sightline;
+}
+
 /**
  * 0-1 BFS (lexicographic shortest path minimizing shiftsUsed first, then action count).
- * Zero-shift actions push to front of current-shift bucket; +1 shift pushes to next bucket.
+ * Zero-shift actions push to current-shift bucket; +1 shift pushes to next bucket.
  */
-export function solveChapter(chapter: ChapterDef, maxShifts = 8): SolutionResult {
-  const init = createInitialState(chapter);
+export function solveFromState(chapter: ChapterDef, init: GameState, maxMoreShifts = 8): SolutionResult {
+  const baseShifts = init.shiftsUsed;
   const buckets: { state: GameState; actions: SolverAction[] }[][] = Array.from(
-    { length: maxShifts + 1 },
+    { length: maxMoreShifts + 1 },
     () => [],
   );
   buckets[0].push({ state: init, actions: [] });
 
   const bestCost = new Map<string, [number, number]>();
-  bestCost.set(stateKey(init), [0, 0]);
+  bestCost.set(stateKey(init), [baseShifts, 0]);
   let explored = 0;
 
   const candidateActions: SolverAction[] = [
@@ -71,7 +83,7 @@ export function solveChapter(chapter: ChapterDef, maxShifts = 8): SolutionResult
     { kind: 'shift' },
   ];
 
-  for (let s = 0; s <= maxShifts; s++) {
+  for (let s = 0; s <= maxMoreShifts; s++) {
     let head = 0;
     const queue = buckets[s];
     while (head < queue.length) {
@@ -88,7 +100,11 @@ export function solveChapter(chapter: ChapterDef, maxShifts = 8): SolutionResult
       }
       const curKey = stateKey(cur.state);
       const known = bestCost.get(curKey);
-      if (known && (known[0] < cur.state.shiftsUsed || (known[0] === cur.state.shiftsUsed && known[1] < cur.actions.length))) {
+      if (
+        known &&
+        (known[0] < cur.state.shiftsUsed ||
+          (known[0] === cur.state.shiftsUsed && known[1] < cur.actions.length))
+      ) {
         continue;
       }
 
@@ -96,7 +112,8 @@ export function solveChapter(chapter: ChapterDef, maxShifts = 8): SolutionResult
         const res = applySolverAction(chapter, cur.state, act);
         if (!res.ok) continue;
         const ns = res.state;
-        if (ns.shiftsUsed > maxShifts) continue;
+        const deltaShifts = ns.shiftsUsed - baseShifts;
+        if (deltaShifts > maxMoreShifts) continue;
         const nk = stateKey(ns);
         const nLen = cur.actions.length + 1;
         const prev = bestCost.get(nk);
@@ -104,10 +121,14 @@ export function solveChapter(chapter: ChapterDef, maxShifts = 8): SolutionResult
           continue;
         }
         bestCost.set(nk, [ns.shiftsUsed, nLen]);
-        buckets[ns.shiftsUsed].push({ state: ns, actions: [...cur.actions, act] });
+        buckets[deltaShifts].push({ state: ns, actions: [...cur.actions, act] });
       }
     }
   }
 
   return { solvable: false, minShifts: -1, totalActions: -1, actions: [], exploredStates: explored };
+}
+
+export function solveChapter(chapter: ChapterDef, maxShifts = 8): SolutionResult {
+  return solveFromState(chapter, createInitialState(chapter), maxShifts);
 }
