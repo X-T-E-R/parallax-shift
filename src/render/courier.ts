@@ -4,7 +4,7 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { SIGHTLINE_RAYS, type Sightline, type WeldEdge } from '../core/types';
 import type { Palette } from './materials';
 
-const STEP_DURATION = 0.135;
+const STEP_DURATION = 0.27;
 
 function shortestYawDelta(from: number, to: number): number {
   let d = ((to - from + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -333,7 +333,7 @@ export class CourierActors {
   }
 
   celebrate() {
-    this.celebrateTimer = 0.75;
+    this.celebrateTimer = 0.95;
     this.spawnSeamRipple(this.courier.position.clone().setY(this.courier.position.y + 0.03));
   }
 
@@ -413,7 +413,7 @@ export class CourierActors {
         }
       }
 
-      body.rotation.y += shortestYawDelta(body.rotation.y, hop.targetYaw) * Math.min(1, dt * 20);
+      body.rotation.y += shortestYawDelta(body.rotation.y, hop.targetYaw) * Math.min(1, dt * 10.5);
 
       if (hop.t < 1) {
         hop.t = Math.min(1, hop.t + dt / STEP_DURATION);

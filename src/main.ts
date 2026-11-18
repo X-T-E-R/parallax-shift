@@ -45,7 +45,7 @@ import { bindGameInputs } from './ui/input';
 
 const STORAGE_KEY_V2 = 'parallax_shift_expedition_v2';
 const LEGACY_BEST_KEY = 'parallax_shift_best_v1';
-const ASCENT_DURATION = 0.62;
+const ASCENT_DURATION = 1.65;
 
 const params = new URLSearchParams(window.location.search);
 const judgeFromUrl = params.get('judge') === '1' || params.get('judge') === 'true';
@@ -165,14 +165,14 @@ function checkArmillaryMilestones() {
   }
   const nextM = computeArmillaryMilestones(chapter, state);
   const labels = [
-    '内层第一天环已锁合 · 日食擒纵校准完毕',
-    '中层第二天环已锁合 · 黄道棱镜折射就绪',
-    '外层第三天环已锁合 · 天顶圣坛金缝贯通',
+    '第 1 道星环已点亮',
+    '第 2 道星环已点亮',
+    '第 3 道星环已点亮',
   ] as const;
   for (let i = 0; i < 3; i++) {
     if (nextM[i] && !prevMilestones[i]) {
       audio.armillaryLock(i as 0 | 1 | 2);
-      hud.toast(labels[i], 2800);
+      hud.toast(labels[i], 3400);
     }
   }
   prevMilestones = nextM;
@@ -197,7 +197,7 @@ const stage = new DioramaStage(canvas, {
   },
   onBlockedUnlock: () => {
     audio.denied();
-    hud.toast('请先踏上稳固石砖，再旋转解除正交锁定。');
+    hud.toast('请先走到普通石砖上，再转动恢复立体视角。');
   },
 });
 
@@ -305,8 +305,8 @@ function triggerPlayableTitleFlatten(): boolean {
   if (!res.ok) return false;
   state = res.state;
   prologuePhase = 'dolly_wait';
-  prologueTimer = 0.22;
-  stage.triggerHitstop(0.065, 1.0);
+  prologueTimer = 0.8;
+  stage.triggerHitstop(0.16, 1.0);
   audio.shift(true, activeSpectrum(state), 1);
   hud.dissolvePlayableTitle();
   syncAll();
@@ -335,7 +335,7 @@ function performShift(): boolean {
   stage.setMeridianHint(null);
   const weldCount = computeWeldsForSightline(chapter, state, state.sightline, state.isOrtho).length;
   if (state.isOrtho && weldCount > 0) {
-    stage.triggerHitstop(0.065, 1.0);
+    stage.triggerHitstop(0.16, 1.0);
     if (!progress.onboardingCueRetired) {
       progress = retireOnboardingCue(progress);
       persistProgress();
@@ -396,7 +396,7 @@ function performStep(dx: number, dz: number, allowPrologueAuto = false): boolean
   audio.step(!!res.weldedStep);
   if (res.justUnlockedSeal) {
     audio.sealUnlock();
-    hud.toast('双生共鸣银印已开启。');
+    hud.toast('机关门已打开。');
   }
   checkArmillaryMilestones();
   syncAll(false, res);
@@ -408,19 +408,19 @@ function performStep(dx: number, dz: number, allowPrologueAuto = false): boolean
     if (chapter.index === 0) {
       audio.win(false);
       prologuePhase = 'beacon_savor';
-      prologueTimer = 0.16;
+      prologueTimer = 0.58;
     } else if (chapter.index < CHAPTERS.length) {
       audio.win(false);
       pendingClearBeat = {
         targetIdx: chapterIdx + 1,
-        timer: 0.16,
+        timer: 0.58,
         clearedChapter: chapter,
         shiftsUsed: state.shiftsUsed,
       };
       syncCinemaGate();
     } else {
       audio.win(true);
-      pendingFinaleTimer = 0.52;
+      pendingFinaleTimer = 1.25;
       syncCinemaGate();
     }
   }
@@ -440,14 +440,14 @@ function performInteract(): boolean {
   }
   undoStack.push(prev);
   state = res.state;
-  stage.triggerHitstop(0.055, 0.65);
+  stage.triggerHitstop(0.12, 0.7);
   if (state.prismInverted !== prev.prismInverted) {
     audio.prism(state.prismInverted);
     if (chapter.index !== 8) {
       hud.toast(
         state.prismInverted
-          ? '棱镜极性已折射：正交锁定现为「琥珀实相」'
-          : '棱镜极性已复原：正交锁定现为「青波虚相」',
+          ? '光色已切换：平面视角变为黄光实桥'
+          : '光色已切换：平面视角变为蓝光通道',
       );
     }
   } else {
@@ -654,7 +654,7 @@ function advanceSimulation(dt: number) {
         walkQueue = [];
         autoInteractTileId = null;
       } else {
-        walkTimer = isPrologueAuto ? 0.115 : 0.125;
+        walkTimer = 0.27;
         if (walkQueue.length === 0 && autoInteractTileId !== null) {
           const targetId = autoInteractTileId;
           autoInteractTileId = null;

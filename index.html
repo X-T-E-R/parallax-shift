@@ -5,252 +5,196 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="视差折影 PARALLAX SHIFT — 透视与正交投影焊合三维星盘解谜游戏（GitHub Game Off 2026）。"
+      content="SHIFT · 视角移轴 — GitHub Game Off 2026 立体与平面视角切换解谜游戏。"
     />
-    <title>视差折影 · PARALLAX SHIFT</title>
+    <title>SHIFT · 视角移轴 | GitHub Game Off 2026</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%23d8a448' stroke-width='5'/%3E%3Cpolygon points='32,10 46,32 32,54 18,32' fill='%232ad4eb'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='8' width='48' height='48' rx='4' fill='%232b221e' stroke='%23d6a654' stroke-width='4'/%3E%3Cpolygon points='32,14 46,32 32,50 18,32' fill='%23e8bd6a'/%3E%3C/svg%3E"
     />
   </head>
   <body data-cinema="false">
-    <canvas id="stage" aria-label="三维发条星盘箱庭视口"></canvas>
+    <canvas id="stage" aria-label="三维星盘石塔视口"></canvas>
 
-    <!-- 序幕：星盘石刻标题铭牌 + 动态断桥压平图示引导（左侧 1/3，右侧 2/3 为实机可点击断桥） -->
-    <section id="title-overlay" class="astro-plaque title-panel">
-      <div class="plaque-tag">
-        <svg class="tag-icon" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.8" />
-          <polygon points="10,3 13,10 10,17 7,10" fill="currentColor" />
-        </svg>
-        <span>天文星盘 · 视差解谜箱庭</span>
-      </div>
+    <!-- 开场微切角石刻黄铜标题牌 + 动态断桥连通图示 -->
+    <section id="title-overlay" class="stone-plaque title-panel">
+      <div class="theme-ribbon">GITHUB GAME OFF 2026 · THEME: SHIFT</div>
 
-      <h1 class="brand-title">视差折影</h1>
+      <h1 class="brand-title"><span class="theme-word">SHIFT</span> · 视角移轴</h1>
 
-      <!-- 直观图形化动态引导图示：透视错位断桥 -> 空格/点击 -> 金缝正交连通 -->
-      <div class="visual-diagram-box" aria-label="玩法图示：将错位断桥压平连成通路">
-        <svg class="title-diagram-svg" viewBox="0 0 384 112" role="img" aria-hidden="true">
-          <!-- 左：透视错位断桥 -->
-          <g transform="translate(14, 14)">
-            <polygon points="8,46 46,28 74,41 36,59" fill="#b89d7a" stroke="#ffd166" stroke-width="1.4" />
-            <polygon points="8,46 36,59 36,68 8,55" fill="#7c6346" />
-            <polygon points="74,41 36,59 36,68 74,50" fill="#947858" />
+      <div class="visual-diagram-box" aria-label="玩法图示：切换视角把错位断桥连成通路">
+        <svg class="title-diagram-svg" viewBox="0 0 384 108" role="img" aria-hidden="true">
+          <!-- 左：错位断桥 -->
+          <g transform="translate(12, 12)">
+            <polygon points="8,46 46,28 74,41 36,59" fill="#b89d7a" stroke="#e5be73" stroke-width="1.4" />
+            <polygon points="8,46 36,59 36,68 8,55" fill="#785f44" />
+            <polygon points="74,41 36,59 36,68 74,50" fill="#917556" />
 
-            <line x1="58" y1="35" x2="88" y2="21" stroke="#ffd166" stroke-width="2" stroke-dasharray="4 4" class="diag-dash" />
-            <circle cx="73" cy="28" r="8" fill="none" stroke="#ffd166" stroke-width="1.8" class="diag-pulse-ring" />
+            <line x1="58" y1="35" x2="88" y2="21" stroke="#f0c36d" stroke-width="2" stroke-dasharray="4 4" class="diag-dash" />
+            <circle cx="73" cy="28" r="7.5" fill="none" stroke="#f0c36d" stroke-width="1.8" class="diag-pulse-ring" />
 
-            <polygon points="76,18 114,0 142,13 104,31" fill="#c7ac88" stroke="#ffd166" stroke-width="1.4" />
-            <polygon points="76,18 104,31 104,40 76,27" fill="#7c6346" />
-            <polygon points="142,13 104,31 104,40 142,22" fill="#947858" />
-            <text x="74" y="88" text-anchor="middle" fill="#dfd2ba" font-size="15" font-weight="700">透视错位断桥</text>
+            <polygon points="76,18 114,0 142,13 104,31" fill="#c7ac88" stroke="#e5be73" stroke-width="1.4" />
+            <polygon points="76,18 104,31 104,40 76,27" fill="#785f44" />
+            <polygon points="142,13 104,31 104,40 142,22" fill="#917556" />
+            <text x="74" y="88" text-anchor="middle" fill="#e6dac6" font-size="16" font-weight="700">错位断桥</text>
           </g>
 
-          <!-- 中：动作按键图标箭头 -->
-          <g transform="translate(168, 22)">
-            <rect x="2" y="8" width="52" height="26" rx="7" fill="#2a3350" stroke="#ffd166" stroke-width="1.8" />
-            <text x="28" y="26" text-anchor="middle" fill="#ffd166" font-size="15" font-weight="700">空格</text>
-            <path d="M10 46 H42 L35 40 M42 46 L35 52" fill="none" stroke="#6beeff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          <!-- 中：SHIFT 主题铭牌箭头 -->
+          <g transform="translate(164, 22)">
+            <rect x="0" y="6" width="58" height="26" rx="3" fill="#3a2e28" stroke="#e5be73" stroke-width="1.6" />
+            <text x="29" y="24" text-anchor="middle" fill="#f4c873" font-size="15" font-weight="800">SHIFT</text>
+            <path d="M11 45 H45 L38 39 M45 45 L38 51" fill="none" stroke="#e5be73" stroke-width="2.2" stroke-linecap="square" />
           </g>
 
-          <!-- 右：正交金缝焊合连通 -->
-          <g transform="translate(232, 14)">
-            <polygon points="10,44 64,18 92,31 38,57" fill="#c4a984" stroke="#e5c27a" stroke-width="1.4" />
-            <polygon points="64,18 118,-8 146,5 92,31" fill="#cfb48f" stroke="#e5c27a" stroke-width="1.4" transform="translate(-26, 13)" />
-            <!-- 发光金缮焊缝 -->
-            <line x1="63" y1="19" x2="91" y2="32" stroke="#ffd166" stroke-width="3.6" stroke-linecap="round" class="diag-weld-glow" />
-            <!-- 信使暖灯标点 -->
-            <circle cx="42" cy="38" r="5.5" fill="#ffb838" />
-            <path d="M46 35 L96 11" stroke="#6beeff" stroke-width="2.2" stroke-dasharray="5 4" class="diag-dash" />
-            <polygon points="99,9 90,9 94,17" fill="#6beeff" />
-            <text x="72" y="88" text-anchor="middle" fill="#ffd166" font-size="15" font-weight="700">压平焊合通行</text>
+          <!-- 右：连成通路 -->
+          <g transform="translate(232, 12)">
+            <polygon points="10,44 64,18 92,31 38,57" fill="#c4a984" stroke="#e5be73" stroke-width="1.4" />
+            <polygon points="64,18 118,-8 146,5 92,31" fill="#cfb48f" stroke="#e5be73" stroke-width="1.4" transform="translate(-26, 13)" />
+            <line x1="63" y1="19" x2="91" y2="32" stroke="#f6cc76" stroke-width="3.4" class="diag-weld-glow" />
+            <circle cx="42" cy="38" r="5" fill="#f4b942" />
+            <path d="M46 35 L96 11" stroke="#7fd6e8" stroke-width="2.2" stroke-dasharray="5 4" class="diag-dash" />
+            <polygon points="99,9 90,9 94,17" fill="#7fd6e8" />
+            <text x="72" y="88" text-anchor="middle" fill="#f4c873" font-size="16" font-weight="700">连成通路</text>
           </g>
         </svg>
       </div>
 
-      <button id="btn-title-flatten" class="btn-compass-hero" type="button">
-        <svg class="hero-btn-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.8" />
-          <polygon points="12,4 16.5,12 12,20 7.5,12" fill="currentColor" />
-        </svg>
-        <span>按 [空格] 或点击断桥开始</span>
+      <button id="btn-title-flatten" class="btn-brass-plate hero" type="button">
+        切换视角 · 开始
       </button>
 
       <div class="title-footer-row">
-        <button id="btn-open-chapters-title" class="btn-stone-chip" type="button">
-          星图选关 / 评委 [J]
-        </button>
-        <button id="btn-sound-title" class="btn-stone-chip" type="button">
-          音效：开启 [M]
-        </button>
+        <button id="btn-open-chapters-title" class="btn-inlay" type="button">选关</button>
+        <button id="btn-sound-title" class="btn-inlay" type="button">声音：开</button>
       </div>
     </section>
 
-    <!-- 顶部游戏质感星盘 HUD（CinemaZoomGate 期间自动净空隐藏） -->
+    <!-- 顶部微切角石刻黄铜栏（升塔与终局高潮期间自动净空） -->
     <header id="hud-top" class="hud-top cinema-edge hidden">
       <div class="hud-left-stack">
-        <div class="astro-plaque chapter-plaque">
-          <svg class="chapter-crest" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.8" />
-            <polygon points="12,3.5 15,12 12,20.5 9,12" fill="currentColor" />
+        <div class="stone-plaque chapter-plaque">
+          <svg class="chapter-crest" viewBox="0 0 20 20" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="15" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <polygon points="10,4.5 13.5,10 10,15.5 6.5,10" fill="currentColor" />
           </svg>
-          <span id="hud-code" class="chapter-code">第一章</span>
-          <h2 id="hud-title" class="chapter-name">断桥残栈</h2>
+          <span id="hud-code" class="chapter-code">第 1 关</span>
+          <span class="chapter-sep">·</span>
+          <h2 id="hud-title" class="chapter-name">断桥</h2>
         </div>
 
-        <p id="hud-toast" class="astro-plaque chapter-toast"></p>
+        <p id="hud-toast" class="stone-plaque chapter-toast"></p>
 
-        <!-- 第一章直观双步动态图形引导卡（首次完成压平后自动收起，绝不堆文字墙） -->
-        <aside id="onboarding-card" class="astro-plaque onboarding-card hidden" aria-label="操作图示引导">
+        <!-- 第 1 关直观双步 SVG 引导牌（每步仅 SVG + 单行直白短句，零第二行小字） -->
+        <aside id="onboarding-card" class="stone-plaque onboarding-card hidden" aria-label="操作图示引导">
           <div id="guide-step-orbit" class="guide-step active">
-            <svg class="guide-svg" viewBox="0 0 88 56" aria-hidden="true">
+            <svg class="guide-svg" viewBox="0 0 84 48" aria-hidden="true">
               <path
-                d="M16 38 A28 18 0 1 1 72 34"
+                d="M14 34 A26 16 0 1 1 70 30"
                 fill="none"
-                stroke="#ffd166"
-                stroke-width="2.6"
-                stroke-linecap="round"
+                stroke="#e8be6b"
+                stroke-width="2.4"
                 class="guide-orbit-arc"
               />
-              <polygon points="75,37 66,31 74,26" fill="#ffd166" />
-              <rect x="26" y="25" width="16" height="9" rx="2" fill="#b89d7a" stroke="#fdf6e7" stroke-width="1.2" />
-              <rect x="46" y="17" width="16" height="9" rx="2" fill="#c7ac88" stroke="#ffd166" stroke-width="1.4" class="guide-pier-slide" />
+              <polygon points="73,33 64,28 72,23" fill="#e8be6b" />
+              <rect x="24" y="23" width="16" height="8" rx="1.5" fill="#b89d7a" stroke="#f7efe0" stroke-width="1.1" />
+              <rect x="44" y="15" width="16" height="8" rx="1.5" fill="#c7ac88" stroke="#e8be6b" stroke-width="1.3" class="guide-pier-slide" />
             </svg>
-            <div class="guide-step-copy">
-              <strong id="guide-orbit-title">① 拖拽旋转视角</strong>
-              <span>令两截断桥首尾对齐</span>
-            </div>
+            <strong id="guide-orbit-title" class="guide-single-line">① 转动画面对齐断桥</strong>
           </div>
 
           <div id="guide-step-shift" class="guide-step">
-            <svg class="guide-svg" viewBox="0 0 88 56" aria-hidden="true">
-              <rect x="14" y="8" width="60" height="22" rx="6" fill="#27314e" stroke="#ffd166" stroke-width="1.8" />
-              <text x="44" y="24" text-anchor="middle" fill="#ffd166" font-size="15" font-weight="700">空格</text>
-              <rect x="18" y="38" width="25" height="9" rx="2" fill="#c7ac88" />
-              <rect x="45" y="38" width="25" height="9" rx="2" fill="#c7ac88" />
-              <line x1="44" y1="35" x2="44" y2="50" stroke="#ffd166" stroke-width="3.5" stroke-linecap="round" class="diag-weld-glow" />
+            <svg class="guide-svg" viewBox="0 0 84 48" aria-hidden="true">
+              <rect x="14" y="6" width="56" height="20" rx="2.5" fill="#3a2e28" stroke="#e8be6b" stroke-width="1.5" />
+              <text x="42" y="21" text-anchor="middle" fill="#f4c873" font-size="14.5" font-weight="800">SHIFT</text>
+              <rect x="16" y="33" width="25" height="8" rx="1.5" fill="#c7ac88" />
+              <rect x="43" y="33" width="25" height="8" rx="1.5" fill="#c7ac88" />
+              <line x1="42" y1="30" x2="42" y2="44" stroke="#f6cc76" stroke-width="3.2" class="diag-weld-glow" />
             </svg>
-            <div class="guide-step-copy">
-              <strong>② 按空格压平通行</strong>
-              <span>或右键 / 点击发光金缝</span>
-            </div>
+            <strong class="guide-single-line">② 点按钮把断桥连上</strong>
           </div>
         </aside>
       </div>
 
       <div class="hud-right-stack">
-        <div class="astro-plaque telemetry-plaque">
-          <span id="badge-proj" class="phase-badge">透视视角</span>
-          <span id="badge-spec" class="phase-badge amber hidden">琥珀实相</span>
-          <span id="badge-shifts" class="shifts-badge">压平 0 / 最优 1</span>
-          <button id="btn-hint-top" class="btn-stone-chip" type="button" title="双阶星拱提示 [H]">
-            提示 [H]
-          </button>
-          <button id="btn-drawer" class="btn-stone-chip judge-toggle" type="button" title="章节星图与评委模式 [J]">
-            星图 / 评委 [J]
-          </button>
+        <div class="stone-plaque telemetry-plaque">
+          <span id="badge-proj" class="phase-badge">立体视角</span>
+          <span id="badge-spec" class="phase-badge amber hidden">黄光实桥</span>
+          <button id="btn-hint-top" class="btn-inlay" type="button">提示</button>
+          <button id="btn-drawer" class="btn-inlay judge-toggle" type="button">选关</button>
         </div>
 
-        <div id="ascent-ribbon" class="astro-plaque ascent-ribbon" aria-live="polite">
+        <div id="ascent-ribbon" class="stone-plaque ascent-ribbon" aria-live="polite">
           <svg class="ribbon-star" viewBox="0 0 24 24" aria-hidden="true">
             <polygon
-              points="12,1 14.8,9.2 23,12 14.8,14.8 12,23 9.2,14.8 1,12 9.2,9.2"
+              points="12,2 14.8,9.2 22,12 14.8,14.8 12,22 9.2,14.8 2,12 9.2,9.2"
               fill="currentColor"
             />
           </svg>
-          <span id="ascent-ribbon-text">第一章 · 完美契合 · S 印记（1 次压平）</span>
+          <span id="ascent-ribbon-text">第 1 关通过 · 最优步数</span>
         </div>
       </div>
     </header>
 
-    <!-- 底部质感星盘主控罗盘坞 -->
+    <!-- 底部微切角石刻黄铜主动作坞（单行直白动作词，无第二行小字） -->
     <footer id="hud-bottom" class="hud-bottom cinema-edge hidden">
-      <div class="astro-plaque compass-dock">
+      <div class="stone-plaque compass-dock">
         <div id="orbit-cluster" class="dock-cluster">
-          <button id="btn-orbit-prev" class="btn-stone-chip" type="button" title="逆时针旋转视角 [Q]">
-            左旋 [Q]
-          </button>
-          <button id="btn-orbit-next" class="btn-stone-chip" type="button" title="顺时针旋转视角 [E]">
-            右旋 [E]
-          </button>
+          <button id="btn-orbit-prev" class="btn-inlay" type="button">左转</button>
+          <button id="btn-orbit-next" class="btn-inlay" type="button">右转</button>
         </div>
 
-        <button id="btn-shift" class="btn-compass-main" type="button">
-          <svg class="compass-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.8" />
-            <polygon points="12,4 16.2,12 12,20 7.8,12" fill="currentColor" />
+        <button id="btn-shift" class="btn-brass-plate" type="button">
+          <svg class="compass-icon" viewBox="0 0 22 22" aria-hidden="true">
+            <rect x="3" y="3" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <polygon points="11,5 15,11 11,17 7,11" fill="currentColor" />
           </svg>
-          <span id="shift-btn-title">压平视差 [空格]</span>
+          <span id="shift-btn-title">切换视角 SHIFT</span>
         </button>
 
-        <button id="btn-interact" class="btn-compass-interact hidden" type="button">
-          折射棱镜 [F]
+        <button id="btn-interact" class="btn-brass-interact hidden" type="button">
+          切换光色
         </button>
 
         <div class="dock-cluster">
-          <button id="btn-undo" class="btn-stone-chip" type="button" title="瞬时撤回一步 [Z]">
-            撤回 [Z]
-          </button>
-          <button id="btn-reset" class="btn-stone-chip" type="button" title="重置本章 [R]">
-            重置 [R]
-          </button>
+          <button id="btn-undo" class="btn-inlay" type="button">撤回</button>
+          <button id="btn-reset" class="btn-inlay" type="button">重来</button>
         </div>
       </div>
     </footer>
 
-    <!-- 浑天星图章节档案与评委抽屉 ([J] / ?judge=1) -->
+    <!-- 选择关卡与评委模式面板 -->
     <aside id="chapter-drawer" class="drawer-backdrop hidden">
-      <div class="astro-plaque drawer-panel">
+      <div class="stone-plaque drawer-panel">
         <div class="drawer-header">
-          <div>
-            <div class="plaque-tag">浑天星盘远征录</div>
-            <h3 class="drawer-title">星图选关 · 评委台</h3>
-          </div>
-          <button id="btn-drawer-close" class="btn-stone-chip" type="button">关闭 [ESC]</button>
+          <h3 class="drawer-title">选择关卡</h3>
+          <button id="btn-drawer-close" class="btn-inlay" type="button">关闭</button>
         </div>
         <button id="btn-judge-drawer" class="judge-banner-btn" type="button">
-          评委模式：一键解锁全部 8 章
+          评委模式：解锁全部关卡
         </button>
         <div class="drawer-tools">
-          <button id="btn-hint" class="btn-stone-chip" type="button">星拱提示 [H]</button>
-          <button id="btn-sound" class="btn-stone-chip" type="button">音效：开启 [M]</button>
+          <button id="btn-hint" class="btn-inlay" type="button">提示</button>
+          <button id="btn-sound" class="btn-inlay" type="button">声音：开</button>
         </div>
         <div id="chapter-list" class="chapter-list"></div>
       </div>
     </aside>
 
-    <!-- 第八章通关：司辰天顶总录 -->
+    <!-- 第 8 关通关面板 -->
     <section id="finale-modal" class="modal-backdrop hidden">
-      <div class="astro-plaque finale-card">
-        <div class="plaque-tag">三重浑天金环齐鸣 · 远征圆满</div>
-        <h2 class="finale-title">司辰天顶总录</h2>
+      <div class="stone-plaque finale-card">
+        <div class="theme-ribbon">GITHUB GAME OFF 2026 · SHIFT</div>
+        <h2 class="finale-title">全部通关</h2>
         <div class="honorific-crest">
-          <svg class="crest-svg" viewBox="0 0 32 32" aria-hidden="true">
-            <circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="1.8" />
-            <ellipse
-              cx="16"
-              cy="16"
-              rx="13"
-              ry="5.5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.4"
-              transform="rotate(-28 16 16)"
-            />
-            <polygon
-              points="16,5 18.4,13.6 27,16 18.4,18.4 16,27 13.6,18.4 5,16 13.6,13.6"
-              fill="currentColor"
-            />
-          </svg>
-          <span id="finale-honorific">至高司辰大匠</span>
+          <span id="finale-honorific">全优通关</span>
         </div>
         <p class="finale-lead" id="finale-summary">
-          总压平次数：17（最优基准 17） · 已摘得 8 / 8 枚 S 级司辰印记
+          8 个关卡全部通过 · 获得 8 / 8 个最优评价
         </p>
         <div id="finale-ledger" class="finale-ledger"></div>
         <div class="modal-actions">
-          <button id="btn-finale-chapters" class="btn-stone-chip large" type="button">浑天星图选关</button>
-          <button id="btn-finale-close" class="btn-compass-main" type="button">返回星盘箱庭</button>
+          <button id="btn-finale-chapters" class="btn-inlay large" type="button">选择关卡</button>
+          <button id="btn-finale-close" class="btn-brass-plate" type="button">继续观赏</button>
         </div>
       </div>
     </section>

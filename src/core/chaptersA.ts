@@ -13,10 +13,10 @@ function t(
 
 export const CHAPTER_0: ChapterDef = {
   index: 0,
-  code: '序幕',
-  title: '断桥初鸣',
-  subtitle: '压平景深视差，将天际断桥焊为通途。',
-  hint: '按下空格或直接点击发光断桥，即可压平视差通行。',
+  code: '开场',
+  title: '初试移轴',
+  subtitle: '切换平面视角，把两截断桥连成一条路。',
+  hint: '点下方切换视角按钮或直接点发光断桥，就能把路连上。',
   initialSightline: 0,
   parShifts: [1, 1],
   tiles: [
@@ -30,10 +30,10 @@ export const CHAPTER_0: ChapterDef = {
 
 export const CHAPTER_1: ChapterDef = {
   index: 1,
-  code: '第一章',
-  title: '断桥残栈',
-  subtitle: '旋转视角对齐两截断桥，再压平视差跨过深渊。',
-  hint: '朝金色星拱方向旋转画面，让两截断桥首尾相接后按空格。',
+  code: '第 1 关',
+  title: '断桥',
+  subtitle: '转动画面把两截断桥对成一线，再切换视角走过去。',
+  hint: '朝着发光金圈转动画面，让两截断桥首尾接上，再点切换视角。',
   initialSightline: 1,
   parShifts: [1, 2],
   tiles: [
@@ -52,10 +52,10 @@ export const CHAPTER_1: ChapterDef = {
 
 export const CHAPTER_2: ChapterDef = {
   index: 2,
-  code: '第二章',
-  title: '悖论钟楼',
-  subtitle: '两度折合相对天际，拾级登上错位高塔。',
-  hint: '绕开尖碑挡住的假露台；先焊合中层石阶，再反向折合塔顶。',
+  code: '第 2 关',
+  title: '错位高塔',
+  subtitle: '分两次从不同方向连上石桥，一步步走上塔顶。',
+  hint: '避开尖塔挡住的高台；先连上下层石阶，再转个方向连上塔顶。',
   initialSightline: 0,
   parShifts: [2, 3],
   tiles: [
@@ -78,10 +78,10 @@ export const CHAPTER_2: ChapterDef = {
 
 export const CHAPTER_3: ChapterDef = {
   index: 3,
-  code: '第三章',
-  title: '日食掩星',
-  subtitle: '借前景石碑遮蔽赤瞳射线，踏过星蚀本影。',
-  hint: '转动视角令高耸方尖碑正对赤瞳哨卫，即可踏入本影通行。',
+  code: '第 3 关',
+  title: '石碑挡光',
+  subtitle: '转动画面让高石碑挡住红光，安全走过去。',
+  hint: '转动画面让高石碑正好挡在红光球前面，就能安全通过。',
   initialSightline: 0,
   parShifts: [2, 3],
   tiles: [
@@ -113,10 +113,10 @@ export const CHAPTER_3: ChapterDef = {
 
 export const CHAPTER_4: ChapterDef = {
   index: 4,
-  code: '第四章',
-  title: '分光棱镜',
-  subtitle: '折射光谱极性，令琥珀铜桥在正交态凝为实体。',
-  hint: '先在青波正交态穿过降下的栅门点击棱镜折射，再焊合琥珀铜桥。',
+  code: '第 4 关',
+  title: '变色棱镜',
+  subtitle: '点击棱镜切换光色，让黄光铜桥在平面视角也能踩实。',
+  hint: '先在蓝光通道穿过降下的铁门去点棱镜变色，再回来走黄光实桥。',
   initialSightline: 0,
   parShifts: [2, 3],
   tiles: [

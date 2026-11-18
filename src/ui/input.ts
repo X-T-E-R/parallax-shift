@@ -76,7 +76,7 @@ export function bindGameInputs(
       e.preventDefault();
       consecutiveBareShifts++;
       if (!hud.inTitle) {
-        hud.toast('请优先按 [空格] 或右键压平视差，避免触发系统粘滞键。');
+        hud.toast('建议点下方按钮、按空格或鼠标右键来切换视角。');
       }
       if (consecutiveBareShifts <= 2) {
         act.onShift();

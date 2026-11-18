@@ -193,10 +193,9 @@ export class DioramaStage {
   }
 
   /**
-   * 120ms ContactHitstop: freezes focal camera dolly & prop motion on decisive commits
-   * with axis-aligned decaying horological detent micro-jitter before releasing motion.
+   * 160ms ContactHitstop: calm golden weld lock pause before releasing optical Dolly Zoom.
    */
-  triggerHitstop(durationSec = 0.12, intensity = 1) {
+  triggerHitstop(durationSec = 0.16, intensity = 1) {
     this.hitstopTotal = Math.max(0.04, durationSec);
     this.hitstopRemaining = durationSec;
     this.hitstopPhase = 0;
@@ -457,7 +456,7 @@ export class DioramaStage {
       this.hitstopRemaining = Math.max(0, this.hitstopRemaining - dt);
       this.hitstopPhase += dt;
       const u = this.hitstopRemaining / this.hitstopTotal;
-      const jitter = Math.sin(this.hitstopPhase * 62) * 0.034 * u * u * this.hitstopIntensity;
+      const jitter = Math.sin(this.hitstopPhase * 34) * 0.016 * u * u * this.hitstopIntensity;
       this.stageAnchor.position.x = Math.cos(this.rig.theta) * jitter;
       this.stageAnchor.position.z = -Math.sin(this.rig.theta) * jitter;
       if (this.hitstopRemaining === 0) {
@@ -469,11 +468,11 @@ export class DioramaStage {
 
     this.rig.update(motionDt);
     const spec = activeSpectrum(this.state);
-    this.specMix += ((spec === 'cyan' ? 1 : 0) - this.specMix) * Math.min(1, dt * 6.5);
-    this.prismPolMix += ((this.state.prismInverted ? 1 : 0) - this.prismPolMix) * Math.min(1, dt * 7);
-    this.altitude += (this.targetAltitude - this.altitude) * Math.min(1, dt * 3.8);
-    this.weldFlash = Math.max(0, this.weldFlash - dt * 2.4);
-    this.claspAngle *= Math.max(0, 1 - motionDt * 12);
+    this.specMix += ((spec === 'cyan' ? 1 : 0) - this.specMix) * Math.min(1, dt * 4.2);
+    this.prismPolMix += ((this.state.prismInverted ? 1 : 0) - this.prismPolMix) * Math.min(1, dt * 4.8);
+    this.altitude += (this.targetAltitude - this.altitude) * Math.min(1, dt * 2.8);
+    this.weldFlash = Math.max(0, this.weldFlash - dt * 1.8);
+    this.claspAngle *= Math.max(0, 1 - motionDt * 7.5);
 
     const align = this.rig.alignmentPreview();
     const resolved = resolveTiles(this.chapter, this.state);
@@ -564,43 +563,43 @@ export class DioramaStage {
     }
 
     for (const [, entry] of this.turntableGroups) {
-      entry.group.rotation.y += (entry.targetRot - entry.group.rotation.y) * Math.min(1, motionDt * 16);
+      entry.group.rotation.y += (entry.targetRot - entry.group.rotation.y) * Math.min(1, motionDt * 5.6);
     }
 
     for (const [id, grp] of this.tileGroups) {
       const tileDef = this.chapter.tiles.find((t) => t.id === id);
       const sp = grp.getObjectByName('spin');
-      if (sp) sp.rotation.y += dt * 1.3;
+      if (sp) sp.rotation.y += dt * 0.9;
       const sp2 = grp.getObjectByName('spin2');
-      if (sp2) sp2.rotation.z -= dt * 0.95;
+      if (sp2) sp2.rotation.z -= dt * 0.7;
 
       // Prism assembly gracefully levitates to y=1.18 overhead crown when Courier stands on it!
       const pAsm = grp.getObjectByName('prismAssembly');
       if (pAsm) {
         const occupied = this.state.playerTileId === id || this.state.twinTileId === id;
-        const targetAsmY = (occupied ? 1.18 : 0.5) + Math.sin(this.time * 2.5) * 0.04;
-        pAsm.position.y += (targetAsmY - pAsm.position.y) * Math.min(1, dt * 10);
+        const targetAsmY = (occupied ? 1.18 : 0.5) + Math.sin(this.time * 2.0) * 0.04;
+        pAsm.position.y += (targetAsmY - pAsm.position.y) * Math.min(1, dt * 6.2);
       }
 
       const bob = grp.getObjectByName('bob') ?? grp.getObjectByName('bobSpin');
       if (bob) {
-        if (!pAsm) bob.position.y = 0.56 + Math.sin(this.time * 2.5) * 0.045;
-        bob.rotation.y += dt * 1.35;
+        if (!pAsm) bob.position.y = 0.56 + Math.sin(this.time * 2.0) * 0.045;
+        bob.rotation.y += dt * 0.95;
       }
       const pIn = grp.getObjectByName('prismInner');
       if (pIn) {
-        pIn.rotation.y -= dt * 2.6;
-        pIn.rotation.x += dt * 1.4;
+        pIn.rotation.y -= dt * 1.8;
+        pIn.rotation.x += dt * 1.0;
       }
       const wheel = grp.getObjectByName('leverWheel');
       if (wheel && tileDef?.leverTarget !== undefined) {
         const targetZ = -((this.state.turntables[tileDef.leverTarget] ?? 0) * Math.PI) / 2;
-        wheel.rotation.z += (targetZ - wheel.rotation.z) * Math.min(1, dt * 11);
+        wheel.rotation.z += (targetZ - wheel.rotation.z) * Math.min(1, dt * 5.6);
       }
       const bars = grp.getObjectByName('latticeBars');
       if (bars) {
         const targetY = -this.specMix * 0.73;
-        bars.position.y += (targetY - bars.position.y) * Math.min(1, dt * 10);
+        bars.position.y += (targetY - bars.position.y) * Math.min(1, dt * 5.8);
       }
       const pad = grp.getObjectByName('platePad');
       if (pad) {
@@ -609,7 +608,7 @@ export class DioramaStage {
           this.state.playerTileId === id ||
           this.state.twinTileId === id;
         const targetPadY = pressed ? -0.01 : 0.004;
-        pad.position.y += (targetPadY - pad.position.y) * Math.min(1, dt * 12);
+        pad.position.y += (targetPadY - pad.position.y) * Math.min(1, dt * 7.5);
       }
       // Twin seal doors part slightly inside tile bounds and retract cleanly into floor vault!
       const sDoors = grp.getObjectByName('sealDoors');
@@ -618,9 +617,9 @@ export class DioramaStage {
       if (sDoors && sL && sR) {
         const gx = this.state.sealUnlocked ? 0.24 : 0.205;
         const gy = this.state.sealUnlocked ? -0.75 : 0;
-        sL.position.x += (-gx - sL.position.x) * Math.min(1, dt * 8);
-        sR.position.x += (gx - sR.position.x) * Math.min(1, dt * 8);
-        sDoors.position.y += (gy - sDoors.position.y) * Math.min(1, dt * 8);
+        sL.position.x += (-gx - sL.position.x) * Math.min(1, dt * 5.6);
+        sR.position.x += (gx - sR.position.x) * Math.min(1, dt * 5.6);
+        sDoors.position.y += (gy - sDoors.position.y) * Math.min(1, dt * 5.6);
       }
     }
 

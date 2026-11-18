@@ -27,6 +27,12 @@ export interface HudCallbacks {
   onToggleSound: () => boolean;
 }
 
+function plainRankText(rank: 'S' | 'A' | 'B' | '--'): string {
+  if (rank === 'S') return '最优';
+  if (rank === 'A' || rank === 'B') return '完成';
+  return '待挑战';
+}
+
 export class HudController {
   private toastTimer: number | null = null;
   private ribbonTimer: number | null = null;
@@ -80,7 +86,7 @@ export class HudController {
   }
 
   syncSoundLabel(muted: boolean) {
-    const label = muted ? '音效：静音 [M]' : '音效：开启 [M]';
+    const label = muted ? '声音：关' : '声音：开';
     document.getElementById('btn-sound')!.textContent = label;
     document.getElementById('btn-sound-title')!.textContent = label;
   }
@@ -98,7 +104,7 @@ export class HudController {
     this.titleHideTimer = window.setTimeout(() => {
       this.titleEl.classList.add('hidden');
       this.titleHideTimer = null;
-    }, 175);
+    }, 430);
   }
 
   enterGameplay() {
@@ -149,7 +155,7 @@ export class HudController {
     this.toastEl.textContent = '';
   }
 
-  toast(msg: string, durationMs = 3000) {
+  toast(msg: string, durationMs = 3600) {
     this.toastEl.textContent = msg;
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
@@ -165,7 +171,7 @@ export class HudController {
     this.ribbonTimer = window.setTimeout(() => {
       this.ribbonEl.classList.remove('visible');
       this.ribbonTimer = null;
-    }, 2800);
+    }, 4200);
   }
 
   hideAscentRibbon() {
@@ -199,19 +205,19 @@ export class HudController {
 
     orbitStep.classList.toggle('active', !this.fovealLocked);
     orbitStep.classList.toggle('done', this.fovealLocked);
-    orbitTitle.textContent = this.fovealLocked ? '① 断桥已对齐' : '① 拖拽旋转视角';
+    orbitTitle.textContent = this.fovealLocked ? '① 断桥已对齐' : '① 转动画面对齐断桥';
     shiftStep.classList.toggle('active', this.fovealLocked);
   }
 
   syncJudgeControls(progress: ExpeditionProgress) {
     const topBtn = document.getElementById('btn-drawer')!;
-    topBtn.textContent = progress.judgeUnlocked ? '星图 · 全解锁 [J]' : '星图 / 评委 [J]';
+    topBtn.textContent = '选关';
     topBtn.classList.toggle('active', progress.judgeUnlocked);
 
     const drawerBtn = document.getElementById('btn-judge-drawer')!;
     drawerBtn.textContent = progress.judgeUnlocked
-      ? '评委模式已开启 · 全 8 章自由跳关'
-      : '评委模式：一键解锁全部 8 章';
+      ? '评委模式：已解锁全部关卡'
+      : '评委模式：解锁全部关卡';
     drawerBtn.classList.toggle('active', progress.judgeUnlocked);
   }
 
@@ -224,23 +230,22 @@ export class HudController {
     document.getElementById('hud-title')!.textContent = chapter.title;
 
     const projEl = document.getElementById('badge-proj')!;
-    projEl.textContent = state.isOrtho ? '正交锁定' : '透视视角';
+    projEl.textContent = state.isOrtho ? '平面视角' : '立体视角';
     projEl.classList.toggle('ortho', state.isOrtho);
 
     const spec = activeSpectrum(state);
     const specEl = document.getElementById('badge-spec')!;
     const showSpec = isSpectrumBadgeVisible(progress, chapter.index);
-    specEl.textContent = spec === 'cyan' ? '青波虚相' : '琥珀实相';
+    specEl.textContent = spec === 'cyan' ? '蓝光通道' : '黄光实桥';
     const justAwakened = showSpec && !this.wasSpecVisible && chapter.index === 4;
     this.wasSpecVisible = showSpec;
     specEl.className = `phase-badge ${spec}${showSpec ? '' : ' hidden'}${justAwakened ? ' spec-awaken' : ''}`;
 
-    document.getElementById('badge-shifts')!.textContent = `压平 ${state.shiftsUsed} / 最优 ${chapter.parShifts[0]}`;
     (document.getElementById('btn-undo') as HTMLButtonElement).disabled = !canUndo;
 
     const hintTop = document.getElementById('btn-hint-top')!;
     const hintDrawer = document.getElementById('btn-hint')!;
-    const hintText = progress.hintStage === 1 ? '提示 2/2 [H]' : '提示 [H]';
+    const hintText = progress.hintStage === 1 ? '再点看解法' : '提示';
     hintTop.textContent = hintText;
     hintDrawer.textContent = hintText;
     hintTop.classList.toggle('hint-stage-1', progress.hintStage === 1);
@@ -257,16 +262,16 @@ export class HudController {
     shiftBtn.classList.toggle('ortho-amber', state.isOrtho && spec === 'amber');
     shiftBtn.classList.toggle('align-ready', !state.isOrtho && this.fovealLocked);
     document.getElementById('shift-btn-title')!.textContent = state.isOrtho
-      ? '解除正交 [空格]'
-      : '压平视差 [空格]';
+      ? '恢复立体 SHIFT'
+      : '切换视角 SHIFT';
 
     const curTile = resolveTiles(chapter, state).find((t) => t.id === state.playerTileId);
     const actBtn = document.getElementById('btn-interact')!;
     if (curTile?.kind === 'prism') {
-      actBtn.textContent = '折射棱镜 [F]';
+      actBtn.textContent = '切换光色';
       actBtn.classList.remove('hidden');
     } else if (curTile?.kind === 'lever') {
-      actBtn.textContent = '旋动星盘 [F]';
+      actBtn.textContent = '转动石桥';
       actBtn.classList.remove('hidden');
     } else {
       actBtn.classList.add('hidden');
@@ -308,30 +313,21 @@ export class HudController {
       row.disabled = !unlocked;
       row.className = `chapter-row${idx === this.activeChapterIdx && !this.inTitle ? ' active' : ''}${unlocked ? '' : ' locked'}`;
 
-      const info = document.createElement('div');
       const name = document.createElement('strong');
       name.textContent = `${ch.code} · ${ch.title}`;
-      const meta = document.createElement('div');
-      meta.className = 'chapter-row-meta';
-      const best = progress.bestShifts[ch.index];
-      meta.textContent = !unlocked
-        ? '通关上一章后解锁'
-        : best !== undefined
-          ? `最佳记录：${best} 次压平（最优 S <= ${ch.parShifts[0]} 次）`
-          : `最优 S 印记 <= ${ch.parShifts[0]} 次压平`;
-      info.append(name, meta);
 
       const seal = document.createElement('span');
       if (!unlocked) {
-        seal.className = 'medal-pill rank-LOCK';
+        seal.className = 'medal-stamp';
         seal.textContent = '未解锁';
       } else {
+        const best = progress.bestShifts[ch.index];
         const rank = best !== undefined ? rankForShifts(best, ch.parShifts) : '--';
-        seal.className = `medal-pill rank-${rank}`;
-        seal.textContent = rank;
+        seal.className = `medal-stamp rank-${rank}`;
+        seal.textContent = plainRankText(rank);
       }
 
-      row.append(info, seal);
+      row.append(name, seal);
       if (unlocked) {
         row.addEventListener('click', () => {
           this.closeDrawer();
@@ -358,17 +354,15 @@ export class HudController {
       const code = document.createElement('strong');
       code.textContent = r.code;
       const seal = document.createElement('span');
-      seal.className = `medal-pill rank-${r.rank}`;
-      seal.textContent = r.rank;
-      const sub = document.createElement('span');
-      sub.textContent = r.best !== undefined ? `${r.best} 次压平` : `最优 ${r.par} 次`;
-      cell.append(code, seal, sub);
+      seal.className = `medal-stamp rank-${r.rank}`;
+      seal.textContent = plainRankText(r.rank);
+      cell.append(code, seal);
       ledger.appendChild(cell);
     }
 
     document.getElementById('finale-honorific')!.textContent = sum.honorific;
     document.getElementById('finale-summary')!.textContent =
-      `总压平次数：${sum.totalShifts}（最优基准 ${sum.totalPar}） · 已摘得 ${sum.sCount} / ${CHAPTERS.length} 枚 S 级司辰印记`;
+      `8 个关卡全部通过 · 获得 ${sum.sCount} / ${CHAPTERS.length} 个最优评价`;
     this.finaleEl.classList.remove('hidden');
   }
 }

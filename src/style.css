@@ -1,20 +1,19 @@
 :root {
-  --obsidian-top: rgba(24, 30, 48, 0.92);
-  --obsidian-bot: rgba(15, 19, 34, 0.95);
-  --stone-chip-bg: rgba(36, 44, 68, 0.88);
-  --stone-chip-hover: rgba(52, 63, 94, 0.96);
-  --ivory: #fdf6e7;
-  --ivory-soft: #e2d6be;
-  --gold: #ffd166;
-  --gold-deep: #c98a24;
-  --cyan: #6beeff;
-  --cyan-deep: #148ca6;
-  --brass-border: rgba(218, 168, 74, 0.68);
+  --stone-top: rgba(46, 38, 35, 0.93);
+  --stone-bot: rgba(29, 24, 24, 0.96);
+  --inlay-bg: rgba(58, 47, 42, 0.94);
+  --inlay-hover: rgba(76, 62, 54, 0.98);
+  --ivory: #fbf4e6;
+  --ivory-soft: #dfd2be;
+  --gold: #f2c46d;
+  --gold-deep: #a87522;
+  --blue-channel: #7fd6e8;
+  --brass-line: rgba(206, 160, 84, 0.68);
   --plaque-shadow:
-    0 14px 36px rgba(6, 9, 20, 0.56),
-    inset 0 1px 0 rgba(255, 232, 178, 0.26),
-    inset 0 0 0 1px rgba(218, 168, 74, 0.14);
-  --radius: 16px;
+    0 12px 30px rgba(10, 8, 10, 0.5),
+    inset 0 0 0 2px rgba(20, 16, 16, 0.76),
+    inset 0 0 0 3px rgba(206, 160, 84, 0.22);
+  --chamfer-radius: 3px;
 }
 
 * {
@@ -29,7 +28,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #19233c;
+  background: #221d2a;
   color: var(--ivory);
   font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Readex Pro', sans-serif;
   font-size: 16px;
@@ -49,9 +48,9 @@ body {
   display: none !important;
 }
 
-/* CinemaZoomGate：穿云升塔与终局高潮瞬间净空边缘 UI */
+/* CinemaZoomGate：提灯回味、穿云升塔与终局高潮期间净空边缘嵌板 */
 .cinema-edge {
-  transition: opacity 0.15s ease;
+  transition: opacity 0.36s ease;
 }
 
 body[data-cinema='true'] .cinema-edge {
@@ -60,13 +59,11 @@ body[data-cinema='true'] .cinema-edge {
   pointer-events: none !important;
 }
 
-/* 星盘石刻黑曜黄铜铭牌底座 */
-.astro-plaque {
-  background: linear-gradient(180deg, var(--obsidian-top), var(--obsidian-bot));
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1.5px solid var(--brass-border);
-  border-radius: var(--radius);
+/* 贴合星盘古石塔建筑的 3px 微切角石刻黄铜嵌板（零大圆角胶囊） */
+.stone-plaque {
+  background: linear-gradient(180deg, var(--stone-top), var(--stone-bot));
+  border: 1px solid var(--brass-line);
+  border-radius: var(--chamfer-radius);
   box-shadow: var(--plaque-shadow);
   color: var(--ivory);
 }
@@ -77,71 +74,66 @@ button {
   cursor: pointer;
   border: none;
   color: inherit;
-  transition: transform 0.12s ease, filter 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  transition: transform 0.16s ease, filter 0.18s ease, background 0.18s ease, border-color 0.18s ease;
 }
 
 button:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 
 button:disabled {
-  opacity: 0.42;
+  opacity: 0.38;
   cursor: default;
 }
 
-.plaque-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+.theme-ribbon {
   font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
   color: var(--gold);
 }
 
-.tag-icon {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
-
-/* 序幕可玩标题面板 + SVG 动态图示 */
+/* 开场标题石刻嵌板 */
 .title-panel {
   position: fixed;
   left: clamp(24px, 4vw, 56px);
   top: 50%;
   transform: translateY(-50%);
-  width: min(442px, calc(100vw - 40px));
+  width: min(458px, calc(100vw - 40px));
   padding: 24px 26px 22px;
   z-index: 20;
   display: flex;
   flex-direction: column;
   gap: 16px;
   transition:
-    opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 0.42s ease,
+    transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .title-panel.dissolving {
   opacity: 0;
-  transform: translateY(-54%) scale(0.96);
+  transform: translateY(-53%) scale(0.98);
   pointer-events: none;
 }
 
 .brand-title {
-  font-size: clamp(40px, 4.4vw, 54px);
+  font-size: clamp(28px, 3.2vw, 40px);
   font-weight: 800;
-  line-height: 1.04;
-  letter-spacing: 0.04em;
+  line-height: 1.1;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
   color: var(--ivory);
-  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+}
+
+.theme-word {
+  color: var(--gold);
 }
 
 .visual-diagram-box {
-  background: rgba(12, 16, 30, 0.72);
-  border: 1px solid rgba(218, 168, 74, 0.36);
-  border-radius: 13px;
-  padding: 8px 10px 6px;
+  background: rgba(20, 16, 17, 0.72);
+  border: 1px solid rgba(206, 160, 84, 0.36);
+  border-radius: var(--chamfer-radius);
+  padding: 10px 10px 6px;
 }
 
 .title-diagram-svg {
@@ -159,12 +151,10 @@ button:disabled {
 @keyframes weldPulse {
   0%,
   100% {
-    opacity: 0.72;
-    filter: drop-shadow(0 0 4px rgba(255, 209, 102, 0.6));
+    opacity: 0.74;
   }
   50% {
     opacity: 1;
-    filter: drop-shadow(0 0 10px rgba(255, 209, 102, 0.98));
   }
 }
 
@@ -173,125 +163,119 @@ button:disabled {
   100% {
     transform: translate(0, 0);
   }
-  55%,
-  80% {
+  50%,
+  78% {
     transform: translate(-4px, 8px);
   }
 }
 
 .diag-dash {
-  animation: dashFlow 1.2s linear infinite;
+  animation: dashFlow 2.6s linear infinite;
 }
 
 .diag-weld-glow,
 .diag-pulse-ring {
-  animation: weldPulse 1.6s ease-in-out infinite;
+  animation: weldPulse 2.8s ease-in-out infinite;
 }
 
 .guide-pier-slide {
-  animation: pierAlign 2.2s ease-in-out infinite;
+  animation: pierAlign 3.4s ease-in-out infinite;
 }
 
-/* 质感黄铜罗盘主动作钮 */
-.btn-compass-hero,
-.btn-compass-main {
+/* 3px 微切角拉丝古铜主按钮（单行动作词） */
+.btn-brass-plate {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 14px 24px;
-  border-radius: 14px;
-  background: linear-gradient(180deg, #ebb249, #b97814);
-  border: 1.5px solid #ffe29a;
-  color: #1c1204;
+  padding: 12px 24px;
+  border-radius: var(--chamfer-radius);
+  background: linear-gradient(180deg, #e0b25c, #ab7622);
+  border: 1px solid #f5da98;
+  color: #211506;
   font-size: 19px;
   font-weight: 800;
   letter-spacing: 0.04em;
   box-shadow:
-    0 8px 24px rgba(185, 120, 20, 0.44),
-    inset 0 1px 0 rgba(255, 248, 220, 0.75);
+    0 6px 18px rgba(24, 16, 8, 0.42),
+    inset 0 1px 0 rgba(255, 246, 214, 0.68);
 }
 
-.btn-compass-hero {
+.btn-brass-plate.hero {
   width: 100%;
   font-size: 20px;
-  padding: 15px 20px;
+  padding: 14px 20px;
 }
 
-.btn-compass-hero:hover:not(:disabled),
-.btn-compass-main:hover:not(:disabled) {
-  filter: brightness(1.07);
+.btn-brass-plate:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
-.btn-compass-main.align-ready {
-  box-shadow:
-    0 0 24px rgba(255, 209, 102, 0.82),
-    0 8px 24px rgba(185, 120, 20, 0.5),
-    inset 0 1px 0 rgba(255, 250, 228, 0.9);
+.btn-brass-plate.align-ready {
   border-color: #fff2c6;
+  box-shadow:
+    0 0 18px rgba(242, 196, 109, 0.58),
+    inset 0 1px 0 rgba(255, 248, 222, 0.85);
 }
 
-.btn-compass-main.ortho-cyan {
-  background: linear-gradient(180deg, #4ae2f8, #1287a3);
-  border-color: #b8f7ff;
-  color: #061b24;
-  box-shadow: 0 8px 24px rgba(18, 135, 163, 0.48), inset 0 1px 0 rgba(224, 252, 255, 0.78);
+.btn-brass-plate.ortho-cyan {
+  background: linear-gradient(180deg, #68c6da, #2d7d92);
+  border-color: #bcecf6;
+  color: #0d2028;
 }
 
-.btn-compass-main.ortho-amber {
-  background: linear-gradient(180deg, #f5b340, #a85f0c);
-  border-color: #ffe29e;
-  color: #1f1102;
+.btn-brass-plate.ortho-amber {
+  background: linear-gradient(180deg, #e5aa48, #9e5f14);
+  border-color: #f7dc9c;
+  color: #211203;
 }
 
-.btn-compass-interact {
+.btn-brass-interact {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 13px 20px;
-  border-radius: 13px;
-  background: linear-gradient(180deg, #3cd8f2, #147c99);
-  border: 1.5px solid #aef4ff;
-  color: #061c24;
+  padding: 12px 20px;
+  border-radius: var(--chamfer-radius);
+  background: linear-gradient(180deg, #6bc9dd, #2c7c92);
+  border: 1px solid #bfeef8;
+  color: #0c1f26;
   font-size: 18px;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  box-shadow: 0 6px 20px rgba(20, 124, 153, 0.45);
+  letter-spacing: 0.03em;
 }
 
-.hero-btn-icon,
 .compass-icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
 }
 
-/* 石刻副按钮（统一 >=15px 高对比中文） */
-.btn-stone-chip {
-  background: var(--stone-chip-bg);
+/* 3px 微切角胡桃暗石副按钮 */
+.btn-inlay {
+  background: var(--inlay-bg);
   color: var(--ivory);
-  border: 1px solid rgba(218, 168, 74, 0.45);
-  border-radius: 11px;
-  padding: 9px 14px;
-  font-size: 15.5px;
+  border: 1px solid rgba(206, 160, 84, 0.48);
+  border-radius: var(--chamfer-radius);
+  padding: 9px 16px;
+  font-size: 16.5px;
   font-weight: 700;
   letter-spacing: 0.03em;
   white-space: nowrap;
 }
 
-.btn-stone-chip.large {
-  padding: 13px 20px;
-  font-size: 17px;
+.btn-inlay.large {
+  padding: 12px 22px;
+  font-size: 18px;
 }
 
-.btn-stone-chip:hover:not(:disabled) {
-  background: var(--stone-chip-hover);
+.btn-inlay:hover:not(:disabled) {
+  background: var(--inlay-hover);
   border-color: var(--gold);
 }
 
-.btn-stone-chip.hint-stage-1,
-.btn-stone-chip.judge-toggle.active {
-  background: rgba(188, 132, 34, 0.34);
+.btn-inlay.hint-stage-1,
+.btn-inlay.judge-toggle.active {
+  background: rgba(168, 117, 34, 0.36);
   border-color: var(--gold);
   color: var(--gold);
 }
@@ -301,12 +285,12 @@ button:disabled {
   gap: 10px;
 }
 
-.title-footer-row .btn-stone-chip {
+.title-footer-row .btn-inlay {
   flex: 1;
   text-align: center;
 }
 
-/* 顶部星盘铭牌布局 */
+/* 顶部嵌板布局 */
 .hud-top {
   position: fixed;
   top: 18px;
@@ -330,40 +314,43 @@ button:disabled {
 
 .chapter-plaque {
   pointer-events: auto;
-  padding: 11px 18px;
+  padding: 10px 18px;
   display: inline-flex;
   align-items: center;
-  gap: 11px;
+  gap: 9px;
 }
 
 .chapter-crest {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   color: var(--gold);
   flex-shrink: 0;
 }
 
 .chapter-code {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 800;
   color: var(--gold);
-  letter-spacing: 0.05em;
+}
+
+.chapter-sep {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--gold);
 }
 
 .chapter-name {
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 800;
   color: var(--ivory);
-  letter-spacing: 0.03em;
 }
 
 .chapter-toast {
   pointer-events: none;
   padding: 10px 16px;
-  font-size: 16px;
+  font-size: 16.5px;
   font-weight: 700;
-  color: var(--cyan);
-  border-color: rgba(107, 238, 255, 0.58);
+  color: var(--gold);
   max-width: min(460px, 88vw);
 }
 
@@ -371,68 +358,60 @@ button:disabled {
   display: none;
 }
 
-/* 第一章双步 SVG 动态图示引导卡 */
+/* 第 1 关单行 SVG 动态图示引导牌（无第二行小字） */
 .onboarding-card {
   pointer-events: none;
-  padding: 12px 14px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  width: min(338px, 88vw);
+  gap: 8px;
+  width: min(332px, 88vw);
 }
 
 .guide-step {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 10px;
-  border-radius: 11px;
-  background: rgba(12, 16, 30, 0.62);
-  border: 1px solid rgba(218, 168, 74, 0.24);
+  padding: 7px 10px;
+  border-radius: var(--chamfer-radius);
+  background: rgba(20, 16, 17, 0.66);
+  border: 1px solid rgba(206, 160, 84, 0.24);
   opacity: 0.72;
-  transition: opacity 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+  transition: opacity 0.28s ease, border-color 0.28s ease, background 0.28s ease;
 }
 
 .guide-step.active {
   opacity: 1;
-  background: rgba(42, 34, 16, 0.68);
+  background: rgba(62, 46, 26, 0.62);
   border-color: var(--gold);
 }
 
 .guide-step.done {
-  opacity: 0.88;
-  border-color: rgba(107, 238, 255, 0.55);
+  opacity: 0.9;
+  border-color: var(--blue-channel);
 }
 
 .guide-svg {
-  width: 82px;
-  height: 52px;
+  width: 80px;
+  height: 46px;
   flex-shrink: 0;
 }
 
-.guide-step-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+.guide-single-line {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ivory);
 }
 
-.guide-step-copy strong {
-  font-size: 16px;
-  font-weight: 800;
+.guide-step.active .guide-single-line {
   color: var(--gold);
 }
 
-.guide-step.done .guide-step-copy strong {
-  color: var(--cyan);
+.guide-step.done .guide-single-line {
+  color: var(--blue-channel);
 }
 
-.guide-step-copy span {
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--ivory-soft);
-}
-
-/* 右上角状态徽章与工具铭牌 */
+/* 右上状态与选关嵌板 */
 .hud-right-stack {
   display: flex;
   flex-direction: column;
@@ -443,49 +422,48 @@ button:disabled {
 
 .telemetry-plaque {
   pointer-events: auto;
-  padding: 9px 12px;
+  padding: 8px 10px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 9px;
+  gap: 8px;
 }
 
 .phase-badge {
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 800;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: var(--ivory);
+  padding: 8px 13px;
+  border-radius: var(--chamfer-radius);
+  background: rgba(22, 18, 18, 0.72);
+  border: 1px solid rgba(206, 160, 84, 0.38);
+  color: var(--ivory-soft);
 }
 
 .phase-badge.ortho {
-  background: rgba(107, 238, 255, 0.18);
-  border-color: rgba(107, 238, 255, 0.6);
-  color: var(--cyan);
+  background: rgba(45, 118, 138, 0.34);
+  border-color: rgba(127, 214, 232, 0.65);
+  color: var(--blue-channel);
 }
 
 .phase-badge.amber {
-  background: rgba(255, 196, 72, 0.2);
-  border-color: rgba(255, 209, 102, 0.65);
+  background: rgba(168, 112, 28, 0.34);
+  border-color: rgba(242, 196, 109, 0.68);
   color: var(--gold);
 }
 
 .phase-badge.cyan {
-  background: rgba(45, 208, 235, 0.22);
-  border-color: rgba(107, 238, 255, 0.68);
-  color: var(--cyan);
+  background: rgba(42, 122, 144, 0.36);
+  border-color: rgba(127, 214, 232, 0.68);
+  color: var(--blue-channel);
 }
 
 @keyframes specAwaken {
   0% {
-    transform: scale(0.88);
+    transform: scale(0.92);
   }
   50% {
-    transform: scale(1.08);
-    box-shadow: 0 0 18px rgba(107, 238, 255, 0.65);
+    transform: scale(1.05);
   }
   100% {
     transform: scale(1);
@@ -493,31 +471,23 @@ button:disabled {
 }
 
 .phase-badge.spec-awaken {
-  animation: specAwaken 0.65s ease-out;
+  animation: specAwaken 0.75s ease-out;
 }
 
-.shifts-badge {
-  font-size: 15.5px;
-  font-weight: 700;
-  color: var(--ivory-soft);
-  padding: 0 4px;
-}
-
-/* 通关鎏金绶带 */
+/* 过关石刻金章横幅 */
 .ascent-ribbon {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 18px;
-  border-radius: 999px;
+  gap: 9px;
+  padding: 10px 16px;
   border-color: var(--gold);
   color: var(--gold);
-  font-size: 16px;
+  font-size: 16.5px;
   font-weight: 800;
   opacity: 0;
-  transform: translateX(16px);
+  transform: translateX(12px);
   pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.34s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ascent-ribbon.visible {
@@ -532,7 +502,7 @@ button:disabled {
   flex-shrink: 0;
 }
 
-/* 底部质感星盘主罗盘坞 */
+/* 底部微切角主控嵌板 */
 .hud-bottom {
   position: fixed;
   bottom: 18px;
@@ -545,31 +515,28 @@ button:disabled {
 
 .compass-dock {
   pointer-events: auto;
-  padding: 9px 13px;
+  padding: 8px 10px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .dock-cluster {
   display: flex;
   align-items: center;
-  gap: 7px;
-  border-radius: 12px;
+  gap: 8px;
 }
 
-.dock-cluster.orbit-cue .btn-stone-chip {
+.dock-cluster.orbit-cue .btn-inlay {
   border-color: var(--gold);
-  box-shadow: 0 0 14px rgba(255, 209, 102, 0.32);
 }
 
-/* 章节选关抽屉与终局司辰总录 */
+/* 选关面板与通关面板 */
 .drawer-backdrop,
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(9, 12, 24, 0.58);
-  backdrop-filter: blur(5px);
+  background: rgba(14, 11, 14, 0.62);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -582,12 +549,12 @@ button:disabled {
 }
 
 .drawer-panel {
-  width: min(460px, 94vw);
+  width: min(420px, 94vw);
   max-height: calc(100vh - 40px);
   padding: 22px 24px;
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 12px;
 }
 
 .drawer-header {
@@ -599,11 +566,10 @@ button:disabled {
 .drawer-title {
   font-size: 24px;
   font-weight: 800;
-  margin-top: 2px;
 }
 
 .finale-title {
-  font-size: 30px;
+  font-size: 32px;
   font-weight: 800;
 }
 
@@ -612,33 +578,32 @@ button:disabled {
   gap: 10px;
 }
 
-.drawer-tools .btn-stone-chip {
+.drawer-tools .btn-inlay {
   flex: 1;
 }
 
 .judge-banner-btn {
   width: 100%;
   padding: 11px 16px;
-  border-radius: 12px;
-  background: rgba(44, 53, 82, 0.78);
-  border: 1.5px dashed rgba(218, 168, 74, 0.65);
+  border-radius: var(--chamfer-radius);
+  background: rgba(58, 46, 38, 0.86);
+  border: 1px dashed rgba(206, 160, 84, 0.68);
   color: var(--gold);
-  font-size: 16px;
+  font-size: 16.5px;
   font-weight: 800;
   text-align: center;
 }
 
 .judge-banner-btn.active {
-  background: linear-gradient(180deg, rgba(196, 138, 36, 0.42), rgba(132, 88, 16, 0.48));
+  background: rgba(168, 117, 34, 0.36);
   border-style: solid;
   border-color: var(--gold);
-  color: #ffe8ad;
 }
 
 .chapter-list {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   overflow-y: auto;
 }
 
@@ -647,56 +612,46 @@ button:disabled {
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px;
-  border-radius: 13px;
-  background: rgba(32, 39, 62, 0.76);
-  border: 1px solid rgba(218, 168, 74, 0.3);
+  border-radius: var(--chamfer-radius);
+  background: rgba(44, 35, 32, 0.84);
+  border: 1px solid rgba(206, 160, 84, 0.34);
   text-align: left;
 }
 
 .chapter-row strong {
-  font-size: 17px;
+  font-size: 17.5px;
   color: var(--ivory);
 }
 
 .chapter-row.active {
   border-color: var(--gold);
-  background: rgba(188, 132, 34, 0.28);
+  background: rgba(168, 117, 34, 0.28);
 }
 
 .chapter-row.locked {
-  background: rgba(22, 27, 44, 0.5);
+  background: rgba(28, 23, 22, 0.56);
   border-color: rgba(255, 255, 255, 0.1);
 }
 
-.chapter-row-meta {
-  font-size: 14.5px;
-  color: var(--ivory-soft);
-  margin-top: 3px;
-}
-
-.medal-pill {
-  min-width: 44px;
-  height: 32px;
+.medal-stamp {
+  min-width: 58px;
+  height: 30px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--chamfer-radius);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-weight: 800;
   font-size: 15px;
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--gold);
-}
-
-.medal-pill.rank-S {
-  background: linear-gradient(180deg, #f5c659, #c4851c);
-  color: #1c1102;
-}
-
-.medal-pill.rank-LOCK {
-  font-size: 14px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(24, 19, 18, 0.72);
+  border: 1px solid rgba(206, 160, 84, 0.38);
   color: var(--ivory-soft);
+}
+
+.medal-stamp.rank-S {
+  background: linear-gradient(180deg, #e0b25c, #a8721e);
+  border-color: #f6dc9c;
+  color: #211404;
 }
 
 .finale-card {
@@ -706,28 +661,19 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  width: min(700px, 94vw);
+  width: min(640px, 94vw);
 }
 
 .honorific-crest {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 20px;
-  border-radius: 999px;
-  background: rgba(196, 138, 36, 0.28);
-  border: 1.5px solid var(--gold);
+  padding: 8px 20px;
+  border-radius: var(--chamfer-radius);
+  background: rgba(168, 117, 34, 0.28);
+  border: 1px solid var(--gold);
   color: var(--gold);
   font-size: 18px;
   font-weight: 800;
-  letter-spacing: 0.06em;
-}
-
-.crest-svg {
-  width: 22px;
-  height: 22px;
-  color: var(--gold);
-  flex-shrink: 0;
 }
 
 .finale-lead {
@@ -751,18 +697,18 @@ button:disabled {
 
 .ledger-cell {
   padding: 12px 10px;
-  border-radius: 13px;
-  background: rgba(34, 42, 66, 0.78);
-  border: 1px solid rgba(218, 168, 74, 0.34);
+  border-radius: var(--chamfer-radius);
+  background: rgba(44, 35, 32, 0.84);
+  border: 1px solid rgba(206, 160, 84, 0.36);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  font-size: 15px;
+  gap: 7px;
+  font-size: 15.5px;
 }
 
 .ledger-cell strong {
-  font-size: 16px;
+  font-size: 16.5px;
   color: var(--ivory);
 }
 
@@ -787,7 +733,7 @@ button:disabled {
   .compass-dock {
     flex-wrap: wrap;
     justify-content: center;
-    padding: 8px 10px;
+    padding: 8px;
     gap: 8px;
   }
 }

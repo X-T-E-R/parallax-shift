@@ -53,7 +53,7 @@ function findNeighborInDir(
 }
 
 export function tryStep(chapter: ChapterDef, state: GameState, dx: number, dz: number): ActionOutcome {
-  if (state.won) return { ok: false, state, reason: '本章已通关。' };
+  if (state.won) return { ok: false, state, reason: '本关已通过。' };
   const tiles = resolveTiles(chapter, state);
   const hazards = exposedHazardKeys(chapter, state, tiles);
   const welds = computeWeldsForSightline(chapter, state, state.sightline);
@@ -66,7 +66,7 @@ export function tryStep(chapter: ChapterDef, state: GameState, dx: number, dz: n
   if (state.twinTileId && state.isOrtho) {
     const tNext = findNeighborInDir(state.twinTileId, -dx, dz, tiles, state, hazards, welds);
     if (!tNext || tNext.to.id === pNext.to.id) {
-      return { ok: false, state, reason: '正交锁定下，镜中银偶去路受阻。' };
+      return { ok: false, state, reason: '平面视角下，镜像伙伴的前路被挡住了。' };
     }
     nextTwinId = tNext.to.id;
     welded = welded || tNext.welded;
@@ -122,7 +122,7 @@ export function tryShift(chapter: ChapterDef, state: GameState): ActionOutcome {
     shiftsUsed: nextOrtho ? state.shiftsUsed + 1 : state.shiftsUsed,
   };
   if (!footingValid(chapter, next)) {
-    return { ok: false, state, reason: '请先踏上稳固石砖，再切换视差相位。' };
+    return { ok: false, state, reason: '请先走到普通石砖上，再切换视角。' };
   }
   return { ok: true, state: next };
 }
@@ -131,7 +131,7 @@ export function trySetSightline(chapter: ChapterDef, state: GameState, sightline
   if (state.sightline === sightline) return { ok: true, state };
   const next: GameState = { ...state, sightline, isOrtho: false };
   if (!footingValid(chapter, next)) {
-    return { ok: false, state, reason: '请先走回稳固石砖，再旋转解除正交锁定。' };
+    return { ok: false, state, reason: '请先走回普通石砖上，再转动恢复立体视角。' };
   }
   return { ok: true, state: next };
 }
@@ -143,14 +143,14 @@ export function tryInteract(chapter: ChapterDef, state: GameState): ActionOutcom
   if (!here) return { ok: false, state };
   if (here.kind === 'prism') {
     const next: GameState = { ...state, prismInverted: !state.prismInverted };
-    if (!footingValid(chapter, next)) return { ok: false, state, reason: '镜中银偶正立于相位光轨之上，无法切换极性。' };
+    if (!footingValid(chapter, next)) return { ok: false, state, reason: '镜像伙伴正站在光桥上，暂时不能变色。' };
     return { ok: true, state: next };
   }
   if (here.kind === 'lever' && here.leverTarget !== undefined) {
     const arr = [...state.turntables];
     arr[here.leverTarget] = ((arr[here.leverTarget] ?? 0) + 1) % 4;
     const next: GameState = { ...state, turntables: arr };
-    if (!footingValid(chapter, next)) return { ok: false, state, reason: '转轮路径被赤瞳射线封锁。' };
+    if (!footingValid(chapter, next)) return { ok: false, state, reason: '石桥路线被红光挡住了。' };
     return { ok: true, state: next };
   }
   return { ok: false, state };

@@ -84,8 +84,8 @@ export function evaluateNearPar(chapter: ChapterDef, shiftsUsed: number): NearPa
   const isNearPar = deltaOverPar > 0 && deltaOverPar <= 2;
   const ribbonLabel =
     deltaOverPar === 0
-      ? `${chapter.code} · 完美契合 · ${rank} 印记（${shiftsUsed} 次压平）`
-      : `${chapter.code} · 星轨贯通 · ${rank} 印记（距最优 +${deltaOverPar} 次）`;
+      ? `${chapter.code}通过 · 最优步数`
+      : `${chapter.code}通过 · 多用 ${deltaOverPar} 步`;
   return {
     rank,
     par,
@@ -222,10 +222,10 @@ export function computeLedgerSummary(
 
   const honorific =
     sCount === chapters.length
-      ? '至高司辰大匠'
+      ? '全优通关'
       : sCount >= 5
-        ? '浑天星盘宗师'
-        : '八重天际守望者';
+        ? '优秀通关'
+        : '顺利通关';
 
   return {
     sCount,

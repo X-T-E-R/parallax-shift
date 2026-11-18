@@ -118,13 +118,13 @@ export function computeChapterFraming(
   return { center, halfHeight };
 }
 
-/** Horological 360ms easing with genuine ~2.2% mechanical ratchet overshoot & detent settle! */
+/** Serene Monument Valley S-curve optical zoom with gentle ~1.2% horological detent settle! */
 function dollyDetentEase(t: number): number {
   if (t <= 0) return 0;
   if (t >= 1) return 1;
-  const c1 = 0.92;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  const s = t * t * (3 - 2 * t);
+  const detent = t > 0.72 ? Math.sin(((t - 0.72) / 0.28) * Math.PI) * 0.015 : 0;
+  return s + detent;
 }
 
 export interface CameraRigCallbacks {
@@ -357,18 +357,18 @@ export class ProjectionCameraRig {
   }
 
   update(dt: number) {
-    const kAngle = Math.min(1, dt * 16.5);
+    const kAngle = Math.min(1, dt * 8.2);
     this.target.lerp(this.desiredTarget, kAngle);
     this.theta += shortestAngleDelta(this.theta, this.desiredTheta) * kAngle;
     this.phi += (this.desiredPhi - this.phi) * kAngle;
     this.zoom += (this.desiredZoom - this.zoom) * kAngle;
 
-    this.tugVel += -this.tugOffset * 210 * dt;
-    this.tugVel *= Math.exp(-16 * dt);
+    this.tugVel += -this.tugOffset * 145 * dt;
+    this.tugVel *= Math.exp(-11 * dt);
     this.tugOffset += this.tugVel * dt;
 
     if (this.blendProgress < 1) {
-      this.blendProgress = Math.min(1, this.blendProgress + dt / 0.21);
+      this.blendProgress = Math.min(1, this.blendProgress + dt / 0.62);
       const eased = dollyDetentEase(this.blendProgress);
       const raw = this.blendStart + (this.desiredBlend - this.blendStart) * eased;
       this.dollyEaseVal = raw; // Retains ~1.022 mechanical ratchet overshoot before settling!

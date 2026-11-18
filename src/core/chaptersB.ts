@@ -16,10 +16,10 @@ function t(
 
 export const CHAPTER_5: ChapterDef = {
   index: 5,
-  code: '第五章',
-  title: '发条星盘',
-  subtitle: '摇动双联擒纵转轮，令悬空石臂转向接通天阶。',
-  hint: '点击或按 [F] 摇动两处黄铜齿轮转柄，将石臂旋向高处断口。',
+  code: '第 5 关',
+  title: '旋转石桥',
+  subtitle: '转动两处齿轮手柄，把断开的石桥转到正确方向。',
+  hint: '走到两个齿轮手柄旁点一下转动石桥，把通往高处的路接上。',
   initialSightline: 0,
   parShifts: [2, 3],
   turntables: [
@@ -46,10 +46,10 @@ export const CHAPTER_5: ChapterDef = {
 
 export const CHAPTER_6: ChapterDef = {
   index: 6,
-  code: '第六章',
-  title: '镜偶双生',
-  subtitle: '透视态单步校准身位，正交态与镜中银偶同频踏印。',
-  hint: '先在透视视角向左退一步校准差位，再压平视差双人同时踏亮银印。',
+  code: '第 6 关',
+  title: '镜像同行',
+  subtitle: '先在立体视角调整位置，再切平面视角与镜像伙伴一起踩开门。',
+  hint: '先在立体视角往左退一步错开位置，再切平面视角两人同时踩亮圆盘。',
   initialSightline: 0,
   parShifts: [2, 3],
   twinStartPos: [3, 0, 2],
@@ -71,10 +71,10 @@ export const CHAPTER_6: ChapterDef = {
 
 export const CHAPTER_7: ChapterDef = {
   index: 7,
-  code: '第七章',
-  title: '莫比乌斯塔',
-  subtitle: '环绕中轴星柱三重折转，盘旋攀上云顶钟楼。',
-  hint: '先踏青波光轨登高折射棱镜，再借琥珀实桥环绕石柱盘旋登顶。',
+  code: '第 7 关',
+  title: '盘旋登塔',
+  subtitle: '绕着中心石柱分三次连桥，一步步盘旋走上塔顶。',
+  hint: '先走蓝光通道上楼点棱镜变色，再踩黄光实桥绕着石柱往上走。',
   initialSightline: 3,
   parShifts: [3, 4],
   tiles: [
@@ -100,10 +100,10 @@ export const CHAPTER_7: ChapterDef = {
 
 export const CHAPTER_8: ChapterDef = {
   index: 8,
-  code: '第八章',
-  title: '天顶浑天仪',
-  subtitle: '融汇日食掩星、擒纵转轮与棱镜折射，点亮三重天环。',
-  hint: '先掩住赤瞳摇动转轮，穿栅门折射棱镜后，在琥珀正交态焊合圣坛。',
+  code: '第 8 关',
+  title: '星盘塔顶',
+  subtitle: '综合运用挡光、旋转石桥与变色棱镜，登上最高处终点。',
+  hint: '先用石碑挡住红光去转石桥，穿过铁门点棱镜变色，最后连上塔顶终点。',
   initialSightline: 3,
   parShifts: [3, 5],
   turntables: [{ id: 0, pivot: [2, 2], y: 0, radius: 1.55 }],

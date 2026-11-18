@@ -38,7 +38,7 @@ function walkFiles(dir: string, exts: string[], out: string[] = []): string[] {
   return out;
 }
 
-console.log('=== PARALLAX SHIFT · R5 Grand-Prize Automated Verification Suite ===\n');
+console.log('=== SHIFT · 视角移轴 · R7 Precision Polish Automated Suite ===\n');
 
 // 0. R4 Act 0 Playable Title (CHAPTER_0) & Expedition Arc State Machine Verification
 {
@@ -121,13 +121,13 @@ console.log('=== PARALLAX SHIFT · R5 Grand-Prize Automated Verification Suite =
   assert.equal(exactPar.rank, 'S');
   assert.equal(exactPar.deltaOverPar, 0);
   assert.equal(exactPar.isNearPar, false);
-  assert.ok(exactPar.ribbonLabel.includes('S 印记'));
+  assert.ok(exactPar.ribbonLabel.includes('最优步数'));
 
-  const nearPar = evaluateNearPar(CHAPTERS[1], 3); // CH.02 Par S=2, shiftsUsed=3 -> +1 次
+  const nearPar = evaluateNearPar(CHAPTERS[1], 3); // CH.02 Par S=2, shiftsUsed=3 -> 多用 1 步
   assert.equal(nearPar.rank, 'A');
   assert.equal(nearPar.deltaOverPar, 1);
   assert.equal(nearPar.isNearPar, true);
-  assert.ok(nearPar.ribbonLabel.includes('+1 次'), `Expected +1 次 near-par delta, got: ${nearPar.ribbonLabel}`);
+  assert.ok(nearPar.ribbonLabel.includes('多用 1 步'), `Expected 多用 1 步 near-par delta, got: ${nearPar.ribbonLabel}`);
 
   assert.equal(isCinemaBeatActive('exploring', false, false), false);
   assert.equal(isCinemaBeatActive('exploring', true, false), true, '0.24s lantern ignition enables CinemaZoomGate');
@@ -218,7 +218,13 @@ for (const ch of CHAPTERS) {
   const ledger = computeLedgerSummary(CHAPTERS, perfectBest);
   assert.equal(ledger.sCount, 8);
   assert.equal(ledger.totalShifts, ledger.totalPar);
-  assert.equal(ledger.honorific, '至高司辰大匠');
+  assert.equal(ledger.honorific, '全优通关');
+
+  const BANNED_JARGON = /琥珀实相|青波虚相|司辰|浑天|擒纵|本影|双生共鸣|正交锁定/;
+  for (const ch of [CHAPTER_0, ...CHAPTERS]) {
+    const joined = `${ch.code} ${ch.title} ${ch.subtitle} ${ch.hint}`;
+    assert.ok(!BANNED_JARGON.test(joined), `Obscure jargon detected in ${ch.code}: "${joined}"`);
+  }
 }
 
 // 2. Verify 4-sightline camera framing envelope (zero top clipping & zero bottom HUD bar collision across all 8 chapters!)
