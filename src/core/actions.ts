@@ -136,19 +136,39 @@ export function trySetSightline(chapter: ChapterDef, state: GameState, sightline
   return { ok: true, state: next };
 }
 
-export function tryInteract(chapter: ChapterDef, state: GameState): ActionOutcome {
-  if (state.won) return { ok: false, state };
+export function findActiveInteractTile(
+  chapter: ChapterDef,
+  state: GameState,
+): ResolvedTile | null {
   const tiles = resolveTiles(chapter, state);
   const here = tiles.find((t) => t.id === state.playerTileId);
-  if (!here) return { ok: false, state };
-  if (here.kind === 'prism') {
+  if (here && (here.kind === 'prism' || (here.kind === 'lever' && here.leverTarget !== undefined))) {
+    return here;
+  }
+  if (state.isOrtho && state.twinTileId) {
+    const twinHere = tiles.find((t) => t.id === state.twinTileId);
+    if (
+      twinHere &&
+      (twinHere.kind === 'prism' || (twinHere.kind === 'lever' && twinHere.leverTarget !== undefined))
+    ) {
+      return twinHere;
+    }
+  }
+  return null;
+}
+
+export function tryInteract(chapter: ChapterDef, state: GameState): ActionOutcome {
+  if (state.won) return { ok: false, state };
+  const active = findActiveInteractTile(chapter, state);
+  if (!active) return { ok: false, state };
+  if (active.kind === 'prism') {
     const next: GameState = { ...state, prismInverted: !state.prismInverted };
     if (!footingValid(chapter, next)) return { ok: false, state, reason: '镜像伙伴正站在光桥上，暂时不能变色。' };
     return { ok: true, state: next };
   }
-  if (here.kind === 'lever' && here.leverTarget !== undefined) {
+  if (active.kind === 'lever' && active.leverTarget !== undefined) {
     const arr = [...state.turntables];
-    arr[here.leverTarget] = ((arr[here.leverTarget] ?? 0) + 1) % 4;
+    arr[active.leverTarget] = ((arr[active.leverTarget] ?? 0) + 1) % 4;
     const next: GameState = { ...state, turntables: arr };
     if (!footingValid(chapter, next)) return { ok: false, state, reason: '石桥路线被红光挡住了。' };
     return { ok: true, state: next };
@@ -160,8 +180,14 @@ export function findShortestStepDirs(
   chapter: ChapterDef,
   state: GameState,
   targetTileId: string,
+  allowTwinArrival = false,
 ): (readonly [number, number])[] | null {
-  if (state.playerTileId === targetTileId) return [];
+  if (
+    state.playerTileId === targetTileId ||
+    (allowTwinArrival && state.isOrtho && state.twinTileId === targetTileId)
+  ) {
+    return [];
+  }
   const queue: { st: GameState; dirs: (readonly [number, number])[] }[] = [{ st: state, dirs: [] }];
   const seen = new Set<string>([`${state.playerTileId}|${state.twinTileId ?? ''}|${state.sealUnlocked ? 1 : 0}`]);
   while (queue.length > 0 && queue.length < 256) {
@@ -170,7 +196,12 @@ export function findShortestStepDirs(
       const res = tryStep(chapter, cur.st, d[0], d[1]);
       if (!res.ok) continue;
       const nextDirs = [...cur.dirs, d];
-      if (res.state.playerTileId === targetTileId) return nextDirs;
+      if (
+        res.state.playerTileId === targetTileId ||
+        (allowTwinArrival && res.state.isOrtho && res.state.twinTileId === targetTileId)
+      ) {
+        return nextDirs;
+      }
       const key = `${res.state.playerTileId}|${res.state.twinTileId ?? ''}|${res.state.sealUnlocked ? 1 : 0}`;
       if (!seen.has(key)) {
         seen.add(key);

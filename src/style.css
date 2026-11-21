@@ -205,6 +205,7 @@ button:disabled {
   font-size: 19px;
   font-weight: 800;
   letter-spacing: 0.04em;
+  white-space: nowrap;
   box-shadow:
     0 6px 18px rgba(24, 16, 8, 0.42),
     inset 0 1px 0 rgba(255, 246, 214, 0.68);
@@ -251,6 +252,7 @@ button:disabled {
   font-size: 18px;
   font-weight: 800;
   letter-spacing: 0.03em;
+  white-space: nowrap;
 }
 
 .compass-icon {
@@ -447,6 +449,7 @@ button:disabled {
   background: rgba(22, 18, 18, 0.72);
   border: 1px solid rgba(206, 160, 84, 0.38);
   color: var(--ivory-soft);
+  white-space: nowrap;
 }
 
 .phase-badge.ortho {
@@ -722,27 +725,146 @@ button:disabled {
 }
 
 @media (max-width: 820px) {
-  .hud-top {
-    top: 12px;
+  .title-panel {
     left: 12px;
     right: 12px;
-    flex-direction: column;
-    gap: 8px;
+    top: auto;
+    bottom: 14px;
+    width: auto;
+    transform: translateY(0);
+    padding: 14px 16px 14px;
+    gap: 10px;
   }
+  .title-panel.intro-hidden {
+    transform: translateY(14px);
+  }
+  .title-panel.dissolving {
+    transform: translateY(10px) scale(0.98);
+  }
+  .theme-ribbon {
+    font-size: 14px;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+  .brand-title {
+    font-size: 26px;
+  }
+  .visual-diagram-box {
+    padding: 6px 8px 4px;
+  }
+  .btn-brass-plate.hero {
+    font-size: 18px;
+    padding: 11px 16px;
+  }
+  .hud-top {
+    top: 10px;
+    left: 8px;
+    right: 8px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .hud-left-stack,
   .hud-right-stack {
-    align-self: stretch;
-    align-items: flex-start;
+    display: contents;
+  }
+  .chapter-plaque {
+    order: 1;
+    padding: 6px 9px;
+    gap: 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .chapter-crest {
+    width: 15px;
+    height: 15px;
+  }
+  .chapter-code,
+  .chapter-sep {
+    font-size: 14.5px;
+  }
+  .chapter-name {
+    font-size: 16px;
   }
   .telemetry-plaque {
-    justify-content: flex-start;
+    order: 2;
+    padding: 5px 6px;
+    gap: 5px;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+  .phase-badge {
+    font-size: 14.5px;
+    padding: 5px 7px;
+  }
+  .telemetry-plaque .btn-inlay {
+    padding: 5px 8px;
+    font-size: 14.5px;
   }
   .onboarding-card {
-    display: none !important;
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .chapter-toast,
+  .ascent-ribbon {
+    order: 4;
+  }
+  .guide-step {
+    padding: 4px 8px;
+    gap: 8px;
+  }
+  .guide-svg {
+    width: 52px;
+    height: 28px;
+  }
+  .guide-single-line {
+    font-size: 14.5px;
+  }
+  .hud-bottom {
+    bottom: 10px;
+    width: min(370px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
   }
   .compass-dock {
+    width: 100%;
     flex-wrap: wrap;
-    justify-content: center;
-    padding: 8px;
-    gap: 8px;
+    justify-content: space-between;
+    padding: 6px 7px;
+    gap: 6px;
+  }
+  #btn-shift {
+    order: 1;
+    flex: 1 1 56%;
+  }
+  #btn-interact {
+    order: 2;
+    flex: 0 0 auto;
+  }
+  .dock-cluster {
+    order: 3;
+    flex: 1 1 46%;
+    gap: 5px;
+  }
+  .dock-cluster .btn-inlay {
+    flex: 1;
+    text-align: center;
+  }
+  .compass-dock .btn-inlay {
+    padding: 7px 8px;
+    font-size: 15px;
+  }
+  .compass-dock .btn-brass-plate {
+    padding: 8px 12px;
+    font-size: 15.5px;
+    gap: 6px;
+  }
+  .compass-dock .btn-brass-interact {
+    padding: 8px 12px;
+    font-size: 15.5px;
   }
 }

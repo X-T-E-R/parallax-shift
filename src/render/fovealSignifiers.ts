@@ -317,7 +317,7 @@ export function createFovealSignifierRig(_palette: Palette): FovealSignifierRig 
 
     update(_dt, time, chapter, state, resolved, theta, alignStrength, hoveredTileId, introFlashBoost = 0) {
       const nearS = nearestSightlineFromTheta(theta);
-      const stateSig = `${chapter.index}|${nearS}|${state.isOrtho ? 1 : 0}|${state.prismInverted ? 1 : 0}|${state.turntables.join(',')}|${state.sealUnlocked ? 1 : 0}`;
+      const stateSig = `${chapter.index}|${nearS}|${state.isOrtho ? 1 : 0}|${state.prismInverted ? 1 : 0}|${state.turntables.join(',')}|${state.sealUnlocked ? 1 : 0}|${state.twinTileId ?? ''}`;
       if (stateSig !== cachedKey) {
         cachedKey = stateSig;
         rebuildSeamCache(chapter, state, resolved, nearS);
@@ -326,7 +326,10 @@ export function createFovealSignifierRig(_palette: Palette): FovealSignifierRig 
       // Sync world-space hit spheres & calm 5s-breathing 3D rivet/ring signifiers on Prisms & Levers
       const worldCenter = new THREE.Vector3();
       for (const entry of propEntries) {
-        const armed = state.playerTileId === entry.tileId || hoveredTileId === entry.tileId;
+        const armed =
+          state.playerTileId === entry.tileId ||
+          (state.isOrtho && state.twinTileId === entry.tileId) ||
+          hoveredTileId === entry.tileId;
         const pulse = 0.84 + 0.16 * Math.sin(time * (armed ? 1.35 : 0.85));
         if (entry.kind === 'prism') {
           entry.ringGrp.rotation.y = time * (armed ? 0.36 : 0.16);

@@ -11,7 +11,7 @@ import {
   isSpectrumBadgeVisible,
   type ExpeditionProgress,
 } from '../core/expeditionArc';
-import { resolveTiles } from '../core/topology';
+import { findActiveInteractTile } from '../core/actions';
 import { CHAPTERS } from '../core/chaptersB';
 
 export interface HudCallbacks {
@@ -101,32 +101,35 @@ export class HudController {
   /** Drives frame-exact 0.95s cubicInOut title plaque dissolve during the 4.2s 3D cold open. */
   setTitleIntroReveal(alpha: number) {
     if (!this.inTitle || this.titleEl.classList.contains('dissolving')) return;
+    const isMobilePortrait = window.innerWidth <= 820;
+    const baseLift = isMobilePortrait ? '0px' : '-50%';
     if (alpha <= 0.001) {
       this.titleEl.classList.add('intro-hidden');
       this.titleEl.style.transition = 'none';
       this.titleEl.style.opacity = '0';
-      this.titleEl.style.transform = 'translateY(calc(-50% + 14px))';
+      this.titleEl.style.transform = `translateY(calc(${baseLift} + 14px))`;
       this.titleEl.style.pointerEvents = 'none';
     } else if (alpha < 0.999) {
       this.titleEl.classList.remove('intro-hidden');
       const offsetPx = (1 - alpha) * 14;
       this.titleEl.style.transition = 'none';
       this.titleEl.style.opacity = alpha.toFixed(4);
-      this.titleEl.style.transform = `translateY(calc(-50% + ${offsetPx.toFixed(2)}px))`;
+      this.titleEl.style.transform = `translateY(calc(${baseLift} + ${offsetPx.toFixed(2)}px))`;
       this.titleEl.style.pointerEvents = alpha >= 0.45 ? 'auto' : 'none';
     } else {
       this.titleEl.classList.remove('intro-hidden');
       this.titleEl.style.transition = 'none';
       this.titleEl.style.opacity = '1';
-      this.titleEl.style.transform = 'translateY(-50%)';
+      this.titleEl.style.transform = `translateY(${baseLift})`;
       this.titleEl.style.pointerEvents = 'auto';
     }
   }
 
   dissolvePlayableTitle() {
+    const isMobilePortrait = window.innerWidth <= 820;
     this.titleEl.classList.remove('intro-hidden');
     this.titleEl.style.opacity = '1';
-    this.titleEl.style.transform = 'translateY(-50%)';
+    this.titleEl.style.transform = isMobilePortrait ? 'translateY(0px)' : 'translateY(-50%)';
     this.titleEl.style.pointerEvents = 'none';
     void this.titleEl.offsetWidth;
     this.titleEl.style.transition = '';
@@ -302,7 +305,7 @@ export class HudController {
       ? '恢复立体 SHIFT'
       : '切换视角 SHIFT';
 
-    const curTile = resolveTiles(chapter, state).find((t) => t.id === state.playerTileId);
+    const curTile = findActiveInteractTile(chapter, state);
     const actBtn = document.getElementById('btn-interact')!;
     if (curTile?.kind === 'prism') {
       actBtn.textContent = '切换光色';

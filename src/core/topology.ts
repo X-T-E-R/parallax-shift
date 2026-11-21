@@ -42,10 +42,63 @@ export function findEclipsingPillar(
   for (const t of tiles) {
     if (t.kind === 'pillar') byPos.set(vecKey(t.pos), t);
   }
+  if (state.twinTileId) {
+    const twinTile = tiles.find((t) => t.id === state.twinTileId);
+    if (twinTile) {
+      const [tx, ty, tz] = twinTile.pos;
+      const twinOccluder: ResolvedTile = {
+        id: twinTile.id,
+        pos: [tx, ty + 1, tz],
+        kind: 'pillar',
+      };
+      byPos.set(vecKey(twinOccluder.pos), twinOccluder);
+    }
+  }
   for (let m = 1; m <= 8; m++) {
     const probe: Vec3 = [emitterPos[0] + m * ray[0], emitterPos[1] + m * ray[1], emitterPos[2] + m * ray[2]];
     const hit = byPos.get(vecKey(probe));
     if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * Physical line-of-fire beam interception: when the Mirror Twin stands directly on a tile
+ * along the straight axis between `emitterPos` and `beamTile` at beam elevation, its body
+ * intercepts the red laser beam (both in Ortho and while parked in 3D Perspective!).
+ */
+export function findBeamInterceptorTwin(
+  state: GameState,
+  tiles: readonly ResolvedTile[],
+  emitterPos: Vec3,
+  beamTile: Vec3,
+): ResolvedTile | null {
+  if (!state.twinTileId) return null;
+  const twin = tiles.find((t) => t.id === state.twinTileId);
+  if (!twin) return null;
+  const [tx, ty, tz] = twin.pos;
+  const [ex, ey, ez] = emitterPos;
+  const [bx, by, bz] = beamTile;
+
+  let u = -1;
+  if (ex === bx && tx === ex && ez !== bz) {
+    const minZ = Math.min(ez, bz);
+    const maxZ = Math.max(ez, bz);
+    if (tz > minZ && tz < maxZ) {
+      u = (tz - ez) / (bz - ez);
+    }
+  } else if (ez === bz && tz === ez && ex !== bx) {
+    const minX = Math.min(ex, bx);
+    const maxX = Math.max(ex, bx);
+    if (tx > minX && tx < maxX) {
+      u = (tx - ex) / (bx - ex);
+    }
+  }
+  if (u <= 0 || u >= 1) return null;
+
+  const beamY = ey + (by + 0.05 - ey) * u;
+  if (beamY >= ty - 0.1 && beamY <= ty + 1.15) {
+    return twin;
   }
   return null;
 }
@@ -64,7 +117,10 @@ export function exposedHazardKeys(chapter: ChapterDef, state: GameState, tiles: 
   const hazards = new Set<string>();
   for (const em of chapter.emitters ?? []) {
     if (eclipsed.has(em.id)) continue;
-    for (const b of em.beamTiles) hazards.add(vecKey(b));
+    for (const b of em.beamTiles) {
+      if (findBeamInterceptorTwin(state, tiles, em.pos, b)) continue;
+      hazards.add(vecKey(b));
+    }
   }
   return hazards;
 }

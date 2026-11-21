@@ -99,6 +99,13 @@ COL_RING_GEO.rotateX(Math.PI / 2);
 const COL_BASE_GEO = new THREE.CylinderGeometry(0.32, 0.4, 0.22, 8);
 const FINIAL_CONE_GEO = new THREE.ConeGeometry(0.24, 0.38, 8);
 FINIAL_CONE_GEO.rotateX(Math.PI);
+const SUSPENDED_COLLAR_GEO = new THREE.BoxGeometry(0.74, 0.06, 0.74);
+const SUSPENDED_SOFFIT_GEO = new THREE.CylinderGeometry(0.56, 0.30, 0.30, 4);
+SUSPENDED_SOFFIT_GEO.rotateY(Math.PI / 4);
+const SUSPENDED_PENDANT_GEO = new THREE.ConeGeometry(0.26, 0.44, 4);
+SUSPENDED_PENDANT_GEO.rotateX(Math.PI);
+SUSPENDED_PENDANT_GEO.rotateY(Math.PI / 4);
+const SUSPENDED_BOB_GEO = new THREE.OctahedronGeometry(0.105, 0);
 
 function isMasonryTile(t: TileDef): boolean {
   return t.turntableId === undefined && t.kind !== 'amber_bridge' && t.kind !== 'cyan_rail';
@@ -276,6 +283,29 @@ export function buildChapterArchitecture(
         bob.userData.ownerX = tx;
         group.add(cone, bob);
       }
+    } else {
+      // Sculpted Monument Valley inverted stone-and-brass pendant under sightline-culled floating stone tiles (e.g. CH.07 c7_t_hi)
+      const pendant = new THREE.Group();
+      pendant.position.set(tx, ty, tz);
+      pendant.userData.ownerX = tx;
+
+      const collar = new THREE.Mesh(SUSPENDED_COLLAR_GEO, p.brass);
+      collar.position.y = -0.28;
+      collar.castShadow = true;
+      const soffit = new THREE.Mesh(SUSPENDED_SOFFIT_GEO, p.stoneArch);
+      soffit.position.y = -0.45;
+      soffit.castShadow = true;
+      soffit.receiveShadow = true;
+      const ring = new THREE.Mesh(COL_RING_GEO, p.brass);
+      ring.position.y = -0.60;
+      const tip = new THREE.Mesh(SUSPENDED_PENDANT_GEO, p.stoneTrim);
+      tip.position.y = -0.82;
+      tip.castShadow = true;
+      const bob = new THREE.Mesh(SUSPENDED_BOB_GEO, p.brass);
+      bob.position.y = -1.10;
+
+      pendant.add(collar, soffit, ring, tip, bob);
+      group.add(pendant);
     }
   }
 

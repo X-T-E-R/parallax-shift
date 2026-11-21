@@ -233,10 +233,10 @@ export class DioramaStage {
   }
 
   /**
-   * 380ms Golden Weld Chime Hold: serene lock pause before releasing the 1,350ms optical SHIFT morph
-   * (zero high-frequency shake or camera twitch).
+   * 90ms Golden Weld Chime Hold: crisp kintsugi seam lock pause before releasing the 1,350ms optical SHIFT morph
+   * (zero screen shake or camera twitch — pure spatial concentration).
    */
-  triggerHitstop(durationSec = 0.38, _intensity = 1) {
+  triggerHitstop(durationSec = 0.09, _intensity = 1) {
     this.hitstopRemaining = Math.max(0, durationSec);
   }
 

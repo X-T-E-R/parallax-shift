@@ -102,14 +102,18 @@ export function computeChapterFraming(
   // Since d(camY)/d(center.y) = -sin(ISO_PHI), shifting center.y by desiredCamMid / sinP centers the framing!
   center.y += desiredCamMid / sinP;
 
-  // Act 0 Playable Title (CHAPTER_0): frame severed causeway cleanly in the right 2/3 of viewport
-  // while opening a wide perspective parallax chasm at exact SE · 045°!
+  // Act 0 Playable Title (CHAPTER_0): on landscape frame severed causeway in the right 2/3 of viewport;
+  // on portrait (aspect < 1.0, e.g. 390x640), frame monument cleanly in the upper half above the bottom title plaque!
   if (chapter.index === 0) {
     const th0 = SIGHTLINE_THETA[0];
     const right0 = new THREE.Vector3(Math.cos(th0), 0, -Math.sin(th0)).normalize();
     const fwd0 = new THREE.Vector3(-sinP * Math.sin(th0), -cosP, -sinP * Math.cos(th0)).normalize();
     const up0 = new THREE.Vector3().crossVectors(right0, fwd0).normalize();
     const clampedHalfH = Math.max(4.8, halfHeight);
+    if (aspect < 1.0) {
+      center.addScaledVector(up0, -clampedHalfH * 0.42);
+      return { center, halfHeight: clampedHalfH };
+    }
     const titleShiftRight = clampedHalfH * Math.min(1.9, Math.max(0.9, aspect)) * 0.25;
     center.addScaledVector(right0, -titleShiftRight);
     center.addScaledVector(up0, -0.18);
@@ -157,7 +161,8 @@ export class ProjectionCameraRig {
   orbitLocked = false;
 
   private tugOffset = 0;
-  private tugVel = 0;
+  private tugSign = 0;
+  private tugProgress = 1;
   private lastDetentSightline: Sightline | null = null;
   private drag: {
     x: number;
@@ -271,7 +276,8 @@ export class ProjectionCameraRig {
   }
 
   triggerBlockedTug(sign = 1) {
-    this.tugVel = sign * 0.14;
+    this.tugSign = sign;
+    this.tugProgress = 0;
   }
 
   /** Poses free perspective orbit camera (e.g. off-axis chasm view or drag preview). */
@@ -342,7 +348,8 @@ export class ProjectionCameraRig {
       this.zoom = 1;
       this.orthoBlend = 0;
       this.tugOffset = 0;
-      this.tugVel = 0;
+      this.tugSign = 0;
+      this.tugProgress = 1;
       this.update(0.016);
     } else {
       this.targetXTween.setTarget(center.x, ORBIT_TURN_SEC);
@@ -396,9 +403,13 @@ export class ProjectionCameraRig {
     this.phi = this.phiTween.update(dt);
     this.zoom = this.zoomTween.update(dt);
 
-    this.tugVel += -this.tugOffset * 26 * dt;
-    this.tugVel *= Math.exp(-4.8 * dt);
-    this.tugOffset += this.tugVel * dt;
+    if (this.tugProgress < 1) {
+      this.tugProgress = Math.min(1, this.tugProgress + dt / 0.34);
+      const u = cubicInOut(this.tugProgress);
+      this.tugOffset = this.tugSign * 0.018 * Math.sin(u * Math.PI);
+    } else {
+      this.tugOffset = 0;
+    }
 
     if (this.blendProgress < 1) {
       this.blendProgress = Math.min(1, this.blendProgress + dt / SHIFT_MORPH_SEC);

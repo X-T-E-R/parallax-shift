@@ -5,8 +5,8 @@ import { SIGHTLINE_RAYS, type Sightline, type WeldEdge } from '../core/types';
 import { AngleTween, ScalarTween, shortestAngleRad, smoothstep01 } from '../core/easing';
 import type { Palette } from './materials';
 
-export const STEP_DURATION = 0.44; // 440ms calm Monument Valley tile-to-tile stride
-export const TURN_DURATION = 1.1; // 1.1s cubicInOut character yaw interpolation
+export const STEP_DURATION = 0.16; // 160ms snappy, responsive puzzle tile-to-tile step
+export const TURN_DURATION = 0.24; // 240ms cubicInOut character yaw interpolation
 
 function shortestYawDelta(from: number, to: number): number {
   return shortestAngleRad(from, to);

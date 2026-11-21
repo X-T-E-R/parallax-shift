@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CHAPTER_0, CHAPTERS } from '../src/core/chaptersB';
 import { applySolverAction, findNextHintSightline, solveChapter } from '../src/core/solver';
-import { createInitialState, findShortestStepDirs, tryShift, tryStep } from '../src/core/actions';
+import { createInitialState, findShortestStepDirs, tryInteract, tryShift, tryStep } from '../src/core/actions';
 import {
   advanceHintStage,
   chapterAltitude,
@@ -20,7 +20,8 @@ import {
   retireOnboardingCue,
   setJudgeMode,
 } from '../src/core/expeditionArc';
-import { computeWeldsForSightline } from '../src/core/topology';
+import { computeWeldsForSightline, exposedHazardKeys, resolveTiles } from '../src/core/topology';
+import { STEP_DURATION } from '../src/render/courier';
 import { rankForShifts, vecKey, type Sightline } from '../src/core/types';
 import { AngleTween, ScalarTween, cubicInOut } from '../src/core/easing';
 import { ORBIT_TURN_SEC, ProjectionCameraRig, SHIFT_MORPH_SEC, computeChapterFraming } from '../src/render/camera';
@@ -45,6 +46,10 @@ console.log('=== SHIFT · 视角移轴 · R8 Precision Polish Automated Suite ==
 {
   assert.equal(SHIFT_MORPH_SEC, 1.35, 'Optical SHIFT morph must be 1,350ms cubicInOut');
   assert.equal(ORBIT_TURN_SEC, 1.15, '90-deg camera orbit transition must be 1,150ms cubicInOut');
+  assert.ok(
+    STEP_DURATION >= 0.15 && STEP_DURATION <= 0.18,
+    `Single-tile puzzle step must be snappy 0.15s-0.18s, got ${STEP_DURATION}s`,
+  );
   assert.equal(cubicInOut(0), 0);
   assert.equal(cubicInOut(0.5), 0.5);
   assert.equal(cubicInOut(1), 1);
@@ -317,6 +322,62 @@ for (const ch of CHAPTERS) {
   }
   assert.equal(cur.won, true);
   console.log('  PASS  CH.01 unique SE · 045° sightline lock & click-to-walk shortest path verified');
+}
+
+// 3B. Verify Twin Mirror Interlock (CH.07 Live Beam Shield + Remote Prism & CH.08 Remote Lever Shield)
+{
+  const ch7 = CHAPTERS[6];
+  let st7 = createInitialState(ch7);
+  assert.equal(
+    exposedHazardKeys(ch7, st7, resolveTiles(ch7, st7)).has('0,0,2'),
+    true,
+    'CH.07 (0,0,2) must initially be blocked by red laser beam',
+  );
+  st7 = { ...st7, sightline: 0 };
+  st7 = tryShift(ch7, st7).state;
+  const weldTwinStep = tryStep(ch7, st7, 1, 0);
+  assert.equal(weldTwinStep.ok, true, 'CH.07 step (+1,0) in SE Ortho must weld Twin onto (0,0,0) beam shield');
+  st7 = weldTwinStep.state;
+  assert.equal(st7.twinTileId, 'c7_t_shield');
+  assert.equal(
+    exposedHazardKeys(ch7, st7, resolveTiles(ch7, st7)).has('0,0,2'),
+    false,
+    'CH.07 Twin standing on (0,0,0) must physically block red laser onto (0,0,2)',
+  );
+  // Decouple back to 3D Perspective: Twin stays parked blocking the beam while player crosses (0,0,2)!
+  st7 = tryShift(ch7, st7).state;
+  assert.equal(st7.isOrtho, false);
+  st7 = tryStep(ch7, st7, 1, 0).state;
+  assert.equal(st7.playerTileId, 'c7_s2', 'Player must safely step onto Twin-shielded (0,0,2) in Perspective');
+  st7 = tryStep(ch7, st7, 1, 0).state;
+  assert.equal(st7.playerTileId, 'c7_s3');
+  // Re-enter Ortho at NE (sightline 1), step Twin onto remote c7_prism & refract!
+  st7 = { ...st7, sightline: 1 };
+  st7 = tryShift(ch7, st7).state;
+  st7 = tryStep(ch7, st7, 0, -1).state;
+  assert.equal(st7.twinTileId, 'c7_prism');
+  const remPrism = tryInteract(ch7, st7);
+  assert.equal(remPrism.ok, true, 'Twin standing on remote prism in Ortho must refract spectrum');
+  assert.equal(remPrism.state.prismInverted, true);
+
+  const ch8 = CHAPTERS[7];
+  let st8 = createInitialState(ch8);
+  st8 = tryStep(ch8, st8, -1, 0).state; // Offset left in 3D Perspective
+  st8 = { ...st8, sightline: 0 };
+  st8 = tryShift(ch8, st8).state;
+  st8 = tryStep(ch8, st8, 1, 0).state; // Twin steps onto c8_lev (-1,0,0), blocking red beam & arming lever!
+  assert.equal(st8.twinTileId, 'c8_lev');
+  assert.equal(exposedHazardKeys(ch8, st8, resolveTiles(ch8, st8)).has('-1,0,2'), false);
+  const remLever = tryInteract(ch8, st8);
+  assert.equal(remLever.ok, true, 'Twin standing on remote lever in Ortho must rotate turntable');
+  assert.equal(remLever.state.turntables[0], 1);
+  console.log('  PASS  Twin Mirror Interlock (CH.07 Live Beam Shield + Remote Prism & CH.08 Remote Lever) verified');
+
+  for (const ch of [CHAPTER_0, ...CHAPTERS]) {
+    assert.ok(ch.subtitle.length <= 18, `${ch.code} subtitle too long (${ch.subtitle.length} > 18): ${ch.subtitle}`);
+    assert.ok(ch.hint.length <= 18, `${ch.code} hint too long (${ch.hint.length} > 18): ${ch.hint}`);
+  }
+  console.log('  PASS  All 9 chapter subtitles & hints verified <= 18 chars single-line heuristic clues');
 }
 
 // 4. Enforce 0 UI Emoji & verify clockwork_courier.glb binary glTF 2.0 asset

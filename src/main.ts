@@ -41,6 +41,7 @@ import {
 } from './core/actions';
 import { applySolverAction, findNextHintSightline, solveChapter } from './core/solver';
 import { DioramaStage, type IntroChoreographyParams } from './render/stage';
+import { STEP_DURATION } from './render/courier';
 import { ISO_PHI, SHIFT_MORPH_SEC, computeChapterFraming } from './render/camera';
 import { rebuildStageOverlays } from './render/overlays';
 import { HorologyAudio } from './audio/synth';
@@ -50,11 +51,11 @@ import { bindGameInputs } from './ui/input';
 const STORAGE_KEY_V2 = 'parallax_shift_expedition_v2';
 const LEGACY_BEST_KEY = 'parallax_shift_best_v1';
 
-// R8 Monument Valley Serene S-Curve Pacing Constants
+// R8 Monument Valley Serene S-Curve Pacing + Snappy 0.16s Responsive Puzzle Step
 const COLD_OPEN_TOTAL_SEC = 4.2;
 const COLD_OPEN_FAST_SETTLE_SEC = 0.6;
-const WALK_STEP_SEC = 0.44;
-const WELD_CHIME_HOLD_SEC = 0.38;
+const WALK_STEP_SEC = STEP_DURATION; // 0.16s snappy tile-to-tile step (0.15s-0.18s flow!)
+const WELD_CHIME_HOLD_SEC = 0.09; // 90ms crisp kintsugi weld lock pause (0 screen shake!)
 const PROLOGUE_FLATTEN_WAIT_SEC = WELD_CHIME_HOLD_SEC + SHIFT_MORPH_SEC + 0.05;
 const LANTERN_HOLD_SEC = 0.95;
 const ASCENT_DURATION = 2.4;
@@ -675,11 +676,14 @@ bindGameInputs(canvas, stage, hud, {
 
     if (target.kind === 'interact') {
       autoInteractTileId = null;
-      if (target.tileId === state.playerTileId) {
+      if (
+        target.tileId === state.playerTileId ||
+        (state.isOrtho && target.tileId === state.twinTileId)
+      ) {
         performInteract();
         return;
       }
-      const dirs = findShortestStepDirs(chapter, state, target.tileId);
+      const dirs = findShortestStepDirs(chapter, state, target.tileId, true);
       if (dirs && dirs.length > 0) {
         walkQueue = [...dirs];
         walkTimer = 0;
@@ -691,7 +695,10 @@ bindGameInputs(canvas, stage, hud, {
     }
 
     autoInteractTileId = null;
-    if (target.tileId === state.playerTileId) {
+    if (
+      target.tileId === state.playerTileId ||
+      (state.isOrtho && target.tileId === state.twinTileId)
+    ) {
       performInteract();
       return;
     }
@@ -827,7 +834,7 @@ function advanceSimulation(dt: number) {
     }
   }
 
-  // 5. Pathfinding step queue (440ms/tile serene stride) + direct 3D prism/lever walk-and-act arrival trigger
+  // 5. Pathfinding step queue (160ms/tile snappy stride) + direct 3D prism/lever walk-and-act arrival trigger
   if (walkQueue.length > 0) {
     walkTimer -= dt;
     if (walkTimer <= 0) {
@@ -841,7 +848,10 @@ function advanceSimulation(dt: number) {
         if (walkQueue.length === 0 && autoInteractTileId !== null) {
           const targetId = autoInteractTileId;
           autoInteractTileId = null;
-          if (state.playerTileId === targetId && !state.won) {
+          if (
+            (state.playerTileId === targetId || (state.isOrtho && state.twinTileId === targetId)) &&
+            !state.won
+          ) {
             performInteract();
           }
         }

@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { SIGHTLINE_RAYS, vecKey, type ChapterDef, type GameState, type Sightline, type Vec3 } from '../core/types';
-import { computeWeldsForSightline, findEclipsingPillar, resolveTiles } from '../core/topology';
+import {
+  computeWeldsForSightline,
+  findBeamInterceptorTwin,
+  findEclipsingPillar,
+  resolveTiles,
+} from '../core/topology';
 import type { Palette } from './materials';
 
 const CHANNEL_GEO = new THREE.BoxGeometry(0.078, 0.014, 0.88);
@@ -195,10 +200,47 @@ export function rebuildStageOverlays(
 
     for (const bt of em.beamTiles) {
       if (!realFloorKeys.has(vecKey(bt))) continue;
-      const end = new THREE.Vector3(bt[0], bt[1] + 0.05, bt[2]);
+      const fullEnd = new THREE.Vector3(bt[0], bt[1] + 0.05, bt[2]);
+      const interceptorTwin = findBeamInterceptorTwin(state, resolved, em.pos, bt);
+
+      if (interceptorTwin) {
+        const horizTotal = Math.max(0.01, Math.hypot(fullEnd.x - start.x, fullEnd.z - start.z));
+        const horizTwin = Math.hypot(interceptorTwin.pos[0] - start.x, interceptorTwin.pos[2] - start.z);
+        const totalDist = start.distanceTo(fullEnd);
+        const stopDist = Math.max(0.18, (horizTwin / horizTotal) * totalDist - 0.26);
+        const beamDir = fullEnd.clone().sub(start).normalize();
+        const impactPt = start.clone().addScaledVector(beamDir, stopDist);
+
+        laserGroup.add(
+          makeTubeBetween(start, impactPt, 0.024, 0.028, palette.laserCore),
+          makeTubeBetween(start, impactPt, 0.052, 0.062, palette.laserSheath),
+        );
+
+        const shieldGrp = new THREE.Group();
+        shieldGrp.position.copy(impactPt);
+        shieldGrp.lookAt(start);
+        shieldGrp.add(
+          new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 32), palette.eclipseCorona),
+          new THREE.Mesh(new THREE.RingGeometry(0.09, 0.14, 24), palette.brass),
+        );
+        laserGroup.add(shieldGrp);
+
+        const umbra = new THREE.Mesh(UMBRA_TILE_GEO, palette.umbraFloor);
+        umbra.position.set(bt[0], bt[1] + 0.011, bt[2]);
+        const frame = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.4, 4), palette.brass);
+        frame.rotation.x = -Math.PI / 2;
+        frame.rotation.z = Math.PI / 4;
+        frame.position.set(bt[0], bt[1] + 0.013, bt[2]);
+        const crescent = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.21, 24, 1, 0, Math.PI * 1.45), palette.brass);
+        crescent.rotation.x = -Math.PI / 2;
+        crescent.position.set(bt[0], bt[1] + 0.014, bt[2]);
+        laserGroup.add(umbra, frame, crescent);
+        continue;
+      }
+
       laserGroup.add(
-        makeTubeBetween(start, end, 0.024, 0.03, palette.laserCore),
-        makeTubeBetween(start, end, 0.052, 0.068, palette.laserSheath),
+        makeTubeBetween(start, fullEnd, 0.024, 0.03, palette.laserCore),
+        makeTubeBetween(start, fullEnd, 0.052, 0.068, palette.laserSheath),
       );
 
       const reticle = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.29, 28), palette.laserCore);
